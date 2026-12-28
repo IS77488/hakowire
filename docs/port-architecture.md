@@ -1,4 +1,4 @@
-# Ink：从 DSH 移植到 Hermes 的架构
+# Hakowire：从 DSH 移植到 Hermes 的架构
 
 以 [上游项目](https://github.com/zenstory-ai/oh-story-dsh)（MIT）为蓝本，把写作工作台做成 Hermes 插件。
 本文件记录两边的一一对应关系、为什么这么落，以及实测踩过的坑。
@@ -29,13 +29,13 @@ upstream/
 
 | DSH 原项目 | Hermes 对应 | 落点 |
 | --- | --- | --- |
-| `package.json` 的 `dsh` 字段 | `plugin.yaml`（name/version/kind/manifest_version） | `plugins/ink/plugin.yaml` |
-| `export function apply(context)` | `def register(ctx)` | `plugins/ink/__init__.py` |
-| `context.skills.registerProvider()` ×4 | `ctx.register_skill(name, SKILL.md)` ×14 | `plugins/ink/skills/ink/` |
-| `registerWorkspaceRoute()` | `dashboard/plugin_api.py` → `/api/plugins/ink/*` | `plugins/ink/dashboard/` |
-| 生产工具 / 角色工具 | `ctx.register_tool("ink_workspace")` | `__init__.py` |
+| `package.json` 的 `dsh` 字段 | `plugin.yaml`（name/version/kind/manifest_version） | `plugins/hakowire/plugin.yaml` |
+| `export function apply(context)` | `def register(ctx)` | `plugins/hakowire/__init__.py` |
+| `context.skills.registerProvider()` ×4 | `ctx.register_skill(name, SKILL.md)` ×14 | `plugins/hakowire/skills/hakowire/` |
+| `registerWorkspaceRoute()` | `dashboard/plugin_api.py` → `/api/plugins/hakowire/*` | `plugins/hakowire/dashboard/` |
+| 生产工具 / 角色工具 | `ctx.register_tool("hakowire_workspace")` | `__init__.py` |
 | 斜杠命令 | `ctx.register_command("story", ...)` | `__init__.py` |
-| `client/index.tsx` 挂 UI slot | `desktop/plugin.js` → `area: 'routes'`（整页） | `plugins/ink/desktop/` |
+| `client/index.tsx` 挂 UI slot | `desktop/plugin.js` → `area: 'routes'`（整页） | `plugins/hakowire/desktop/` |
 | — | `SIDEBAR_NAV_AREA` 侧栏入口 + `PALETTE_AREA` 命令面板，都跳同一路由 | 同上 |
 
 ## 三、Hermes 插件接口（按官方指南 + 源码核对）
@@ -74,21 +74,21 @@ upstream/
 
 ```text
 桌面编辑器 ── host.rest ──▶ dashboard/plugin_api.py ──┐
-                                                   ├─▶ ink_files.py ─▶ 本地文件
-Hermes ── ink_workspace ──▶ __init__.py ────────────┤
-                                                   └─▶ ink_state.py ─▶ 追踪表和投影
+                                                   ├─▶ hakowire_files.py ─▶ 本地文件
+Hermes ── hakowire_workspace ──▶ __init__.py ────────────┤
+                                                   └─▶ hakowire_state.py ─▶ 追踪表和投影
 ```
 
 - `GET /tree` 返回工作区文件树。`POST /book` 独占创建书目录，`POST /chapter` 根据已有章号创建下一章。
 - 选择文件后，页面可见时约每 3 秒轮询 `GET /file?if_stamp=...`。内容未变时只返回标记。保存、恢复与删除用 `expected_revision` 校验内容版本，冲突时保留草稿。写入正文时先归档旧字节，再用同目录临时文件替换。
 - 对话经 `session.create` 或 `session.resume` 建立，使用 `prompt.submit` 发送，`session.history` 获取历史。`/chat` 为兼容入口。默认书目与固定 profile 的会话分别记录。旧会话的延迟响应不会替换当前对话。
-- `pre_llm_call` 从 `ctx.session_cwd()` 判定当前书，`post_tool_call` 在成功修改正文后排入结算提醒。`ink_boards.py` 负责可选白板摘要和进度回写。
+- `pre_llm_call` 从 `ctx.session_cwd()` 判定当前书，`post_tool_call` 在成功修改正文后排入结算提醒。`hakowire_boards.py` 负责可选白板摘要和进度回写。
 
 ## 五、踩过的坑（实测）
 
 1. **统一包默认是关的。** `plugins/<name>/desktop/plugin.js` 同步到 `desktop-plugins/<name>/` 时会写
    `.hermes-package.json`，运行时按 `defaultEnabled: false` 处理。面板不出现时先看
-   `localStorage['hermes.desktop.pluginDecisions.v2']` 里有没有 `"ink": true`。
+   `localStorage['hermes.desktop.pluginDecisions.v2']` 里有没有 `"hakowire": true`。
 2. **渲染进程是 `file://`，相对 `fetch('/api/plugins/...')` 到不了后端。** 统一走 SDK 的
    `host.rest(path, {method, body})`（命名空间由宿主注入）；`window.hermesDesktop.api` 只在老宿主上兜底。
 3. **新注册的 pane 不会自动进布局树。** 先 `host.undismissPane(id)` 再 `host.revealPane(id)`；
@@ -101,7 +101,7 @@ Hermes ── ink_workspace ──▶ __init__.py ──────────
 ## 六、布局（当前形态）
 
 ```
-第 1 行  42px            品牌条：徽记 + Ink + 副标题 │ 书名 · 当前章 · 字数
+第 1 行  42px            品牌条：徽记 + Hakowire + 副标题 │ 书名 · 当前章 · 字数
 第 2 行  minmax(0,1fr)   三列：文件树 │ 编辑器 │ 对话
 ```
 
@@ -112,7 +112,7 @@ Hermes ── ink_workspace ──▶ __init__.py ──────────
 
 ## 七、素材库（参考小说库）
 
-- 落盘：`<Documents>/ink-workspaces/_reference/<书名>/{章节摘要/第NNN章.md, 全书概要.md, 角色档案.md, 世界观.md, 金手指.md}`
+- 落盘：`<Documents>/hakowire-workspaces/_reference/<书名>/{章节摘要/第NNN章.md, 全书概要.md, 角色档案.md, 世界观.md, 金手指.md}`
 - `/reference/list` 识别章节摘要、卷摘要、全书概要、角色档案、世界观、金手指与其他条目。`/reference/file` 可读取原文。`/reference/import` 保留来源书名和子目录，已存在的不同内容会返回 409。
 - 拆解请求经 `prompt.submit` 发往素材库专用会话，由 Hermes 使用 `workspace="reference"` 写入素材。
 
@@ -121,11 +121,11 @@ Hermes ── ink_workspace ──▶ __init__.py ──────────
 ## 八、每本书自动带 AGENTS.md
 
 书目录 = 会话工作目录，Hermes 从 cwd 读 `AGENTS.md`。所以每本书都该有一份，写明
-「长篇续写先 `skill_view` 加载 `ink:story-long-write`」这类默认约定，否则 Agent 只是「看见」
+「长篇续写先 `skill_view` 加载 `hakowire:story-long-write`」这类默认约定，否则 Agent 只是「看见」
 技能索引、不一定去加载。
 
 - 模板：`assets/AGENTS.template.md`（唯一来源）
-- `POST /book`、`POST /chapter`、`PUT /file` 与 `ink_workspace write` 实际写入时调用 `ink_files.ensure_agents`。`GET /tree` 与 `list` 仅列目录。
+- `POST /book`、`POST /chapter`、`PUT /file` 与 `hakowire_workspace write` 实际写入时调用 `hakowire_files.ensure_agents`。`GET /tree` 与 `list` 仅列目录。
 - 新书使用完整模板，旧书只在缺少 `<!-- ink:agents v2 -->` 标记时追加约定。自动写入跳过 `.`、`_` 开头的目录和全局参考库。
 
 ## 九、状态层：一章写完必须结算
@@ -154,7 +154,7 @@ Hermes ── ink_workspace ──▶ __init__.py ──────────
   连续 4 章同 mood（情绪单调）、连续 3 章无钩子（钩子缺失）。
 - 文风取样**每章取头尾各半**，避免只看到开头。
 - 改 `正文/` 自动归档旧版到 `正文/.versions/`（保留 30 个），`GET /versions` + `/version-diff` + `POST /restore` 提供入口。
-- 更新追踪表时通过 `ink_files.writing` 跨进程串行化，读取并合并最新状态，再原子写回有变化的文件。
+- 更新追踪表时通过 `hakowire_files.writing` 跨进程串行化，读取并合并最新状态，再原子写回有变化的文件。
 
 ## 十、已知限制
 

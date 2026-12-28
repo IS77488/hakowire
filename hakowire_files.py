@@ -1,4 +1,4 @@
-"""Ink 的文件读写约定。工具和桌面 API 共用，只有标准库依赖。"""
+"""Hakowire 的文件读写约定。工具和桌面 API 共用，只有标准库依赖。"""
 
 from __future__ import annotations
 

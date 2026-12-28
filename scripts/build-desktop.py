@@ -31,7 +31,7 @@ MODULES = (
 
 HEADER = """\
 /**
- * Ink · Hermes Desktop，单文件插件（由 scripts/build-desktop.py 从 desktop/src/ 与 workbench.css 生成）。
+ * Hakowire · Hermes Desktop，单文件插件（由 scripts/build-desktop.py 从 desktop/src/ 与 workbench.css 生成）。
  * 宿主只提供 SDK、React 与 JSX runtime。修改源码后运行 python scripts/build-desktop.py。
  */
 

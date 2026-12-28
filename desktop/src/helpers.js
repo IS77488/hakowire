@@ -156,7 +156,7 @@ function replaceAllMatches(text, query, replacement) {
 }
 
 
-function inkIcon(name, size = 15) {
+function hakowireIcon(name, size = 15) {
   const paths = {
     pen: 'M12 19l7-7 3-10-10 3-7 7 7 7z M2 22l9-9 M13 11a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z M4 15l5 5',
     book: 'M12 6c-3-2-7-2-10-1v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14',

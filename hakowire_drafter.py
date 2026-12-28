@@ -5,7 +5,7 @@
   不传任何 tool schema，彻底避免小参数量本地模型跳过工具调用或编造复盘报告。
 - 默认从当前 Hermes profile（或其主 home）的 ``config.yaml`` 与 ``.env`` 解析 ``localwriter``，
   也支持传入其他已配置的 OpenAI 兼容 provider。
-- 返回纯正文 JSON，定稿落盘与账本结算始终由主编调用 ``ink_workspace`` 完成。
+- 返回纯正文 JSON，定稿落盘与账本结算始终由主编调用 ``hakowire_workspace`` 完成。
 """
 
 from __future__ import annotations
@@ -90,7 +90,7 @@ def _dotenv(home: Path) -> dict[str, str]:
 
 def _config_homes() -> list[Path]:
     """按优先级返回候选 Hermes home（当前 profile 优先，主 home 兜底）。"""
-    state = _sibling("ink_state")
+    state = _sibling("hakowire_state")
     base_home = Path(state.boards.hermes_home()).expanduser()
     profile = (os.environ.get("HERMES_PROFILE") or "").strip()
     homes: list[Path] = []
@@ -245,7 +245,7 @@ def build_draft_messages(
     current_draft: str = "",
 ) -> tuple[list[dict[str, str]], list[str]]:
     """自动组装本书硬约束、追踪状态、文风与细纲，返回 (messages, context_used)。"""
-    state = _sibling("ink_state")
+    state = _sibling("hakowire_state")
     context_used: list[str] = []
     sections: list[str] = []
 
@@ -397,7 +397,7 @@ def call_writer(
 
 def writer_config_path(root: Path | None = None) -> Path:
     """写手副模型配置文件（存工作区根，与单本书解耦）。"""
-    base = root if root is not None else (Path.home() / "Documents" / "ink-workspaces")
+    base = root if root is not None else (Path.home() / "Documents" / "hakowire-workspaces")
     return base / WRITER_CONFIG_NAME
 
 
@@ -415,7 +415,7 @@ def load_writer_config(root: Path | None = None) -> dict[str, str]:
 
 
 def save_writer_config(provider: str, model: str = "", root: Path | None = None) -> dict[str, str]:
-    files = _sibling("ink_files")
+    files = _sibling("hakowire_files")
     clean_provider = str(provider or "").strip()
     clean_model = str(model or "").strip() if clean_provider else ""
     payload = {"provider": clean_provider, "model": clean_model}
@@ -427,7 +427,7 @@ def save_writer_config(provider: str, model: str = "", root: Path | None = None)
 
 def draft_chapter(book: Path, args: dict[str, Any]) -> dict[str, Any]:
     """执行一次专职写手起草/返工任务，可选保存到 草稿/ 目录，绝不覆盖 正文/。"""
-    files = _sibling("ink_files")
+    files = _sibling("hakowire_files")
     raw_provider = str(args.get("provider") or "").strip()
     raw_model = str(args.get("model") or "").strip()
     if not raw_provider and not raw_model:
@@ -480,7 +480,7 @@ def draft_chapter(book: Path, args: dict[str, Any]) -> dict[str, Any]:
         "prose": prose,
         "next_step": (
             "主编审稿提示：请逐条核对⚠硬约束、连续性锚点、AI腔与人物口吻，直接编辑润色"
-            "（或传 revision_notes 再次调用 ink_draft 让写手返工）；"
-            "定稿后调用 ink_workspace(action='write') 落盘正文，并完成 track/summary 结算。"
+            "（或传 revision_notes 再次调用 hakowire_draft 让写手返工）；"
+            "定稿后调用 hakowire_workspace(action='write') 落盘正文，并完成 track/summary 结算。"
         ),
     }

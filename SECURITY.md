@@ -18,8 +18,8 @@ Include the Hermes version, the plugin version from `plugin.yaml`, reproduction 
 
 | 项 | 约束 |
 |---|---|
-| 监听 | 插件不自己监听端口；API 挂在 Hermes 网关的 `/api/plugins/ink/*`，默认只听 `127.0.0.1`，需登录会话 |
-| 文件访问 | 限定在 `~/Documents/ink-workspaces/`；`_safe()` 用 `resolve()` + 父目录判断，越界返回 400 |
+| 监听 | 插件不自己监听端口；API 挂在 Hermes 网关的 `/api/plugins/hakowire/*`，默认只听 `127.0.0.1`，需登录会话 |
+| 文件访问 | 限定在 `~/Documents/hakowire-workspaces/`；`_safe()` 用 `resolve()` + 父目录判断，越界返回 400 |
 | 目录浏览 | `/browse` 用于选择参考原文，默认从文档目录开始，也能列出当前系统账户可读的其他目录和盘符中的目录名及支持的文件名 |
 | 凭据 | API key 只在服务端从 `config.yaml` / `.env` 读取，绝不下发到页面；仓库内不含任何密钥 |
 | 出网 | 对话由宿主处理。审校等功能可能向网关默认模型或指定辅助模型发送稿件片段，选择服务前请确认允许其处理文稿 |
@@ -32,5 +32,5 @@ Include the Hermes version, the plugin version from `plugin.yaml`, reproduction 
 
 ## 已知的第三方行为
 
-`skills/ink/story-long-scan/` 与 `story-short-scan/` 内含平台榜单抓取脚本，由上游提供、按原样保留。
+`skills/hakowire/story-long-scan/` 与 `story-short-scan/` 内含平台榜单抓取脚本，由上游提供、按原样保留。
 它们访问第三方站点，是否符合各平台条款由使用者自行判断，本项目不作保证。

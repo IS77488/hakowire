@@ -1,4 +1,4 @@
-# 给 Hermes 的使用说明｜Ink 写作台 0.9.8
+# 给 Hermes 的使用说明｜Hakowire 写作台 1.0.0
 
 你正在协助作者安装并验证本地版本。**先完成第一步并报告结果。** 安装插件、重启网关、运行真实模型和上传 GitHub 各自需要作者授权。本轮只做本机测试，保留作者的旧版、配置和所有书稿。不要从远端拉取其他版本。
 
@@ -6,8 +6,8 @@
 
 ## 1　先做离线自检
 
-1. 在本地交付目录找到 `hermes-ink-write/plugin.yaml`。若只有 `ink-0.9.8.zip`，把它解压到新建的临时目录，进入里面的 `ink` 子目录。两者以包含 `plugin.yaml` 的目录为根，任选一个即可。
-2. 确认 `name` 为 `ink`、`version` 为 `0.9.8`、`requires_hermes` 为 `>=0.23.6`。检查 `desktop/plugin.js`、`dashboard/plugin_api.py`、`ink_files.py`、`ink_state.py` 和 `ink_boards.py` 都在。
+1. 在本地交付目录找到 `hakowire/plugin.yaml`。若只有 `hakowire-1.0.0.zip`，把它解压到新建的临时目录，进入里面的 `hakowire` 子目录。两者以包含 `plugin.yaml` 的目录为根，任选一个即可。
+2. 确认 `name` 为 `hakowire`、`version` 为 `1.0.0`、`requires_hermes` 为 `>=0.23.6`。检查 `desktop/plugin.js`、`dashboard/plugin_api.py`、`hakowire_files.py`、`hakowire_state.py` 和 `hakowire_boards.py` 都在。
 3. 用本机 Python 3.11 或更高版本，在该根目录运行以下命令。
 
 ```powershell
@@ -27,14 +27,14 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\desktop\plugin.js
 ## 2　获准后安装候选版
 
 - 先确认宿主版本和当前使用的 Hermes 数据目录。优先采用宿主实际路径与 `HERMES_HOME`。Windows 常见位置为 `%LOCALAPPDATA%\hermes`，macOS / Linux 常见位置为 `~/.hermes`。如宿主和写作台正在工作，先让作者保存所有草稿，约好可重启的时间。
-- 找到主插件目录 `plugins/ink` 与桌面副本 `desktop-plugins/ink`。若已有安装，记录版本、启用状态、桌面副本来源以及本地未提交修改。把两处完整备份到插件扫描目录之外，保留隐藏文件和 `.git`，核对备份可读。目录是链接或有未同步修改时，先向作者说明。
-- 优先用当前宿主支持的本地安装方式。手工部署时，将旧目录完整保留在备份位置，将压缩包中的 `ink` 作为新的 `plugins/ink`。确认路径恰好是 `plugins/ink/plugin.yaml`。不要多套一层 `ink`，不要强制覆盖旧仓库，不改 `config.yaml`、`.env`、白板或书稿。
-- 需要启用时执行 `hermes plugins enable ink`。按当前宿主正常方式重启加载 Python 插件和面板 API 的进程，然后重开或刷新桌面窗口。正在执行其他任务的网关不得强制替换。
-- 核实侧栏「写作台」、工具 `ink_workspace`、命令 `/story` 和 14 个 `ink:*` 技能。检查桌面实际加载的副本是否与 `plugins/ink/desktop/plugin.js` 同步。若桌面仍显示旧布局，用宿主的插件同步或刷新功能处理，保留宿主管理的元数据。缺少「新建章节」或 `/chapter` 报 404 时先检查前后端版本是否一致。
+- 找到主插件目录 `plugins/hakowire` 与桌面副本 `desktop-plugins/hakowire`。若已有安装，记录版本、启用状态、桌面副本来源以及本地未提交修改。把两处完整备份到插件扫描目录之外，保留隐藏文件和 `.git`，核对备份可读。目录是链接或有未同步修改时，先向作者说明。
+- 优先用当前宿主支持的本地安装方式。手工部署时，将旧目录完整保留在备份位置，将压缩包中的 `hakowire` 作为新的 `plugins/hakowire`。确认路径恰好是 `plugins/hakowire/plugin.yaml`。不要多套一层 `hakowire`，不要强制覆盖旧仓库，不改 `config.yaml`、`.env`、白板或书稿。
+- 需要启用时执行 `hermes plugins enable hakowire`。按当前宿主正常方式重启加载 Python 插件和面板 API 的进程，然后重开或刷新桌面窗口。正在执行其他任务的网关不得强制替换。
+- 核实侧栏「写作台」、工具 `hakowire_workspace`、命令 `/story` 和 14 个 `hakowire:*` 技能。检查桌面实际加载的副本是否与 `plugins/hakowire/desktop/plugin.js` 同步。若桌面仍显示旧布局，用宿主的插件同步或刷新功能处理，保留宿主管理的元数据。缺少「新建章节」或 `/chapter` 报 404 时先检查前后端版本是否一致。
 
 ## 3　用全新测试书验证
 
-建议书名为「Ink试写月港」。先通过 `list` 核对名字可用，重名时统一换一个新书名，**不要修改同名旧书**。避免使用已有白板名称。所有工具调用都读返回的 JSON，发现 `error` 就停下当前写入并报告。下面的每个 JSON 对象代表一次 `ink_workspace` 调用。
+建议书名为「Hakowire试写月港」。先通过 `list` 核对名字可用，重名时统一换一个新书名，**不要修改同名旧书**。避免使用已有白板名称。所有工具调用都读返回的 JSON，发现 `error` 就停下当前写入并报告。下面的每个 JSON 对象代表一次 `hakowire_workspace` 调用。
 
 ### 建书与写稿
 
@@ -45,17 +45,17 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\desktop\plugin.js
 在写作台点书名旁的「＋」，创建测试书，确认已生成 `大纲/总纲.md`。如先在桌面点过「新建章节」，第一章已经存在，跳到下方 `read`。也可直接从工具创建第一章。
 
 ```json
-{"action":"write","workspace":"novel","book":"Ink试写月港","path":"正文/第001章.md","expected_revision":"","content":"# 第001章 夜航\n\n落潮后，林舟在白塔门前发现一串干脚印。\n"}
+{"action":"write","workspace":"novel","book":"Hakowire试写月港","path":"正文/第001章.md","expected_revision":"","content":"# 第001章 夜航\n\n落潮后，林舟在白塔门前发现一串干脚印。\n"}
 ```
 
 ```json
-{"action":"read","workspace":"novel","book":"Ink试写月港","path":"正文/第001章.md"}
+{"action":"read","workspace":"novel","book":"Hakowire试写月港","path":"正文/第001章.md"}
 ```
 
 新建用空字符串 `expected_revision`。编辑已有文件时，复制上一次 `read` 返回的 `revision`，替换下例中的 `<读取返回的版本号>`，`content` 传完整文本。若作者已经写入其他内容，只在现稿上做约定的改动。
 
 ```json
-{"action":"write","workspace":"novel","book":"Ink试写月港","path":"正文/第001章.md","expected_revision":"<读取返回的版本号>","content":"# 第001章 夜航\n\n落潮后，林舟在白塔门前发现一串干脚印。塔门却从里面闩住了。\n"}
+{"action":"write","workspace":"novel","book":"Hakowire试写月港","path":"正文/第001章.md","expected_revision":"<读取返回的版本号>","content":"# 第001章 夜航\n\n落潮后，林舟在白塔门前发现一串干脚印。塔门却从里面闩住了。\n"}
 ```
 
 预期返回 `ok=true`、`changed=true`、新的 `revision` 和旧稿的 `archived` 路径。相同内容重试不会多存一份。版本冲突时读最新稿、列出差异，保留作者改动，禁止删掉校验参数强写。
@@ -63,15 +63,15 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\desktop\plugin.js
 ### 记账、摘要与灵感
 
 ```json
-{"action":"track","workspace":"novel","book":"Ink试写月港","chapter":1,"kind":"foreshadow","text":"湿沙上出现干脚印，白塔从内上闩。","plan":"第3章回收"}
+{"action":"track","workspace":"novel","book":"Hakowire试写月港","chapter":1,"kind":"foreshadow","text":"湿沙上出现干脚印，白塔从内上闩。","plan":"第3章回收"}
 ```
 
 ```json
-{"action":"summary","workspace":"novel","book":"Ink试写月港","chapter":1,"title":"夜航","text":"落潮后林舟在白塔前发现一串干脚印。门从内上闩，他还不知道是谁进了塔。"}
+{"action":"summary","workspace":"novel","book":"Hakowire试写月港","chapter":1,"title":"夜航","text":"落潮后林舟在白塔前发现一串干脚印。门从内上闩，他还不知道是谁进了塔。"}
 ```
 
 ```json
-{"action":"idea","workspace":"novel","book":"Ink试写月港","kind":"twist","priority":4,"placed_chapter":3,"text":"脚印来自潮水退去前留下的盐壳。","note":"待作者确认"}
+{"action":"idea","workspace":"novel","book":"Hakowire试写月港","kind":"twist","priority":4,"placed_chapter":3,"text":"脚印来自潮水退去前留下的盐壳。","note":"待作者确认"}
 ```
 
 刷新目录，核对 `追踪/连续性.md`、`追踪/前情提要.md` 和 `追踪/灵感.md`。再次运行 `track` 或 `idea` 会新增条目，重试前先检查旧条目。章摘要按全书章号更新，建议各卷连续编号。正式章节摘要写 150–250 字，示例只验证流程。
@@ -86,11 +86,11 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\desktop\plugin.js
 ### 批量修改先看范围
 
 ```json
-{"action":"search","workspace":"novel","book":"Ink试写月港","glob":"正文/*.md","pattern":"白塔","max_hits":20}
+{"action":"search","workspace":"novel","book":"Hakowire试写月港","glob":"正文/*.md","pattern":"白塔","max_hits":20}
 ```
 
 ```json
-{"action":"replace","workspace":"novel","book":"Ink试写月港","glob":"正文/*.md","pattern":"白塔","replacement":"灯塔","dry_run":true}
+{"action":"replace","workspace":"novel","book":"Hakowire试写月港","glob":"正文/*.md","pattern":"白塔","replacement":"灯塔","dry_run":true}
 ```
 
 `pattern` 按 Python 正则解释。检查返回的 `files_changed`、`hits`、`files` 和 `skipped`。默认只预览。本轮预览后先停，不对正式书目做替换。作者要求应用时，核对预览后是否有新改动，再将 `dry_run` 改为 `false`。替换逐文件执行，失败项需逐个核对。
@@ -99,7 +99,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\desktop\plugin.js
 
 ### 本轮重点
 
-1. 确认已加载 0.9.8。新建名称未占用的测试书，如「月港复测02」。在素材库选一条可用于测试的全局素材，记下来源和相对路径。点「导入项目」，确认首次显示「已导入」。原样再导入，确认提示「项目中已有相同素材」，目录里仍只有一个文件。
+1. 确认已加载 1.0.0。新建名称未占用的测试书，如「月港复测02」。在素材库选一条可用于测试的全局素材，记下来源和相对路径。点「导入项目」，确认首次显示「已导入」。原样再导入，确认提示「项目中已有相同素材」，目录里仍只有一个文件。
 2. 只修改新测试书中刚导入的项目副本，加一行「仅供本地复测」并保存。记下文件内容或 SHA-256。回到素材库，再次导入同一条素材。**立即检查**短暂出现的普通提示「项目里已有同名但内容不同的素材，已保留原文件」。不应出现红色「导入失败」、IPC 方法名、状态码或 JSON。核对项目文件保持修改后的内容，未新建副本，全局素材没变。
 3. 在新书建两章，第二章末尾分两行输入「雾散了。」和「岸上亮着一盏灯。」。先不保存，切到第一章，再切回来。确认两行都在，第二章文件旁一直有未保存圆点。手动保存，核对圆点消失。若自动输入超时，先确认文本是否已进入编辑器，没输入成功时记录为未测，避免重复输入。
 4. 记录版本、实际提示原文、文件数量、内容是否一致和草稿结果。白板没有匹配项时记为跳过，不更名或改写现有白板。未获准调用辅助模型时，仅查看面板，不点生成。
@@ -120,8 +120,8 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\desktop\plugin.js
 
 ## 5　正式写作与排错
 
-- 长篇任务先用 `skill_view` 加载 `ink:story-long-write`。读本书 `AGENTS.md`、连续性、前情提要、文风、灵感、本章细纲和作者备注。没有的材料不编造。确认当前书，避免把参考书写进正式项目。
-- 默认路径为 `~/Documents/ink-workspaces/novel/书名/`。`workspace="reference"` 对应 `~/Documents/ink-workspaces/_reference/`。工作台与工具共享磁盘，桌面编辑限 UTF-8、单文件 2 MiB。`list` 传入 `book` 时返回书内相对路径。
+- 长篇任务先用 `skill_view` 加载 `hakowire:story-long-write`。读本书 `AGENTS.md`、连续性、前情提要、文风、灵感、本章细纲和作者备注。没有的材料不编造。确认当前书，避免把参考书写进正式项目。
+- 默认路径为 `~/Documents/hakowire-workspaces/novel/书名/`。`workspace="reference"` 对应 `~/Documents/hakowire-workspaces/_reference/`。工作台与工具共享磁盘，桌面编辑限 UTF-8、单文件 2 MiB。`list` 传入 `book` 时返回书内相对路径。
 - `追踪/上下文.md` 可写作者备注。`连续性.md`、`前情提要.md`、`审校.md`、`节奏.md`、`文风.md`、`灵感.md` 是生成文件。用专用动作或面板更新，保留原始 JSON。若账本损坏，先备份并报告具体文件，不清空重建。
 - `409` 常见于版本冲突、同名文件或同章号未指定路径。`413` 表示需要拆分文件。`502` 表示模型或服务返回异常。明确选定的辅助模型调用失败后不会自动改用其他服务。
 - 回退时先保存全部草稿，确认作者同意停用候选版和重启。将候选版单独保留，按备份恢复原插件及原启用状态，通过宿主同步桌面副本，重启后核实原版本。回退插件不会回滚书稿。保留测试书，未经作者同意不删除。

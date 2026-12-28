@@ -181,7 +181,7 @@ function useManuscript(workspace, book, setError, closePanel) {
       closePanel()
       setError(null)
       try {
-        localStorage.setItem('ink.last.' + workspace + '.' + (book || 'default'), path)
+        localStorage.setItem('hakowire.last.' + workspace + '.' + (book || 'default'), path)
       } catch { /* 不影响打开文件 */ }
     } catch (err) {
       if (id !== generation.current) return

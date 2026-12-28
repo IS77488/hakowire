@@ -88,7 +88,7 @@ async function readBookHistory(sessionId) {
 
 async function api(path, init = {}) {
   // 插件自己的后端：走 SDK 的 host.rest（命名空间由宿主注入，天然限定在
-  // /api/plugins/ink 下）。老的 window.hermesDesktop.api 只在没有 rest 时兜底。
+  // /api/plugins/hakowire 下）。老的 window.hermesDesktop.api 只在没有 rest 时兜底。
   const body = init.body ? (typeof init.body === 'string' ? JSON.parse(init.body) : init.body) : undefined
   const method = init.method || 'GET'
   const options = { method, ...(body !== undefined ? { body } : {}) }
@@ -169,7 +169,7 @@ function apiError(err) {
 function errorMessage(err) {
   const { status, message, reason } = apiError(err)
   if ((status === 404 || !status) && /plugin not found/i.test(message || reason)) {
-    return '当前聚焦的智能体/连接未启用 Ink 插件（Plugin not found），请先在左侧切换到已启用 Ink 的智能体会话后再点刷新。'
+    return '当前聚焦的智能体/连接未启用 Hakowire 插件（Plugin not found），请先在左侧切换到已启用 Hakowire 的智能体会话后再点刷新。'
   }
   return reason
 }

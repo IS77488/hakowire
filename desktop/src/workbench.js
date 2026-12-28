@@ -36,7 +36,7 @@ function Workbench() {
   }, [])
   const [toolPins, setToolPins] = useState(() => {
     try {
-      const raw = JSON.parse(localStorage.getItem('ink.tools.pinned') || 'null')
+      const raw = JSON.parse(localStorage.getItem('hakowire.tools.pinned') || 'null')
       if (Array.isArray(raw)) return raw.filter(kind => TOOL_ITEMS.some(item => item.kind === kind))
     } catch (err) { /* ignore */ }
     return DEFAULT_TOOL_PINS
@@ -45,14 +45,14 @@ function Workbench() {
   const toggleTool = useCallback(kind => {
     setToolPins(current => {
       const next = current.includes(kind) ? current.filter(item => item !== kind) : [...current, kind]
-      try { localStorage.setItem('ink.tools.pinned', JSON.stringify(next)) } catch (err) { /* ignore */ }
+      try { localStorage.setItem('hakowire.tools.pinned', JSON.stringify(next)) } catch (err) { /* ignore */ }
       return next
     })
   }, [])
   const [ideaDraft, setIdeaDraft] = useState('')
   const [ideaBusy, setIdeaBusy] = useState(false)
   const [auditModel, setAuditModel] = useState(() => {
-    try { return localStorage.getItem('ink.audit.model') || '' } catch (err) { return '' }
+    try { return localStorage.getItem('hakowire.audit.model') || '' } catch (err) { return '' }
   })
   const [auxModels, setAuxModels] = useState([])
   const [writerModel, setWriterModel] = useState({ provider: '', model: '' })
@@ -131,7 +131,7 @@ function Workbench() {
 
   const pickAuditModel = useCallback(value => {
     setAuditModel(value)
-    try { localStorage.setItem('ink.audit.model', value) } catch (err) { /* ignore */ }
+    try { localStorage.setItem('hakowire.audit.model', value) } catch (err) { /* ignore */ }
   }, [])
   // 辅助模型分两级：provider + 具体模型。存的仍是 `provider|model`，后端一字不改。
   const [auxProvider, auxModelName] = useMemo(() => splitAux(auditModel), [auditModel])
@@ -151,12 +151,12 @@ function Workbench() {
   const scrollPositionsRef = useRef(new Map())
   const editorRef = useRef(null)
   const [autoSave, setAutoSave] = useState(() => {
-    try { return localStorage.getItem('ink.autosave') === '1' } catch { return false }
+    try { return localStorage.getItem('hakowire.autosave') === '1' } catch { return false }
   })
   const toggleAutoSave = useCallback(() => {
     setAutoSave(current => {
       const next = !current
-      try { localStorage.setItem('ink.autosave', next ? '1' : '0') } catch { /* ignore */ }
+      try { localStorage.setItem('hakowire.autosave', next ? '1' : '0') } catch { /* ignore */ }
       return next
     })
   }, [])
@@ -176,13 +176,13 @@ function Workbench() {
   const [modelQuery, setModelQuery] = useState('')
   const [modelPins, setModelPins] = useState(() => {
     try {
-      const raw = JSON.parse(localStorage.getItem('ink.model.pins') || '[]')
+      const raw = JSON.parse(localStorage.getItem('hakowire.model.pins') || '[]')
       return Array.isArray(raw) ? raw : []
     } catch (err) { return [] }
   })
   const [modelScope, setModelScope] = useState(() => {
     try {
-      const raw = JSON.parse(localStorage.getItem('ink.model.pins') || '[]')
+      const raw = JSON.parse(localStorage.getItem('hakowire.model.pins') || '[]')
       return Array.isArray(raw) && raw.length ? 'pinned' : 'all'
     } catch (err) { return 'all' }
   })
@@ -191,7 +191,7 @@ function Workbench() {
     const key = provider + '|' + model
     setModelPins(current => {
       const next = current.includes(key) ? current.filter(item => item !== key) : [...current, key]
-      try { localStorage.setItem('ink.model.pins', JSON.stringify(next)) } catch (err) { /* ignore */ }
+      try { localStorage.setItem('hakowire.model.pins', JSON.stringify(next)) } catch (err) { /* ignore */ }
       return next
     })
   }, [])
@@ -214,10 +214,10 @@ function Workbench() {
   const chatRef = useRef(null)
   const rootRef2 = useRef('')
   const [treeW, setTreeW] = useState(() => {
-    try { return Number(localStorage.getItem('ink.tree-w')) || 210 } catch (err) { return 210 }
+    try { return Number(localStorage.getItem('hakowire.tree-w')) || 210 } catch (err) { return 210 }
   })
   const [chatW, setChatW] = useState(() => {
-    try { return Number(localStorage.getItem('ink.chat-w')) || 380 } catch (err) { return 380 }
+    try { return Number(localStorage.getItem('hakowire.chat-w')) || 380 } catch (err) { return 380 }
   })
   const hostRef = useRef(null)
   const dragRef = useRef(null)
@@ -350,7 +350,7 @@ function Workbench() {
       setNewBookName('')
       setLeftView('project')
       setDrawer('')
-      try { localStorage.setItem('ink.last.' + workspace + '.' + name, created.path) } catch { /* optional */ }
+      try { localStorage.setItem('hakowire.last.' + workspace + '.' + name, created.path) } catch { /* optional */ }
       await reload()
       setBooks(current => (current.includes(name) ? current : [...current, name]))
       changeBook(name)
@@ -458,7 +458,7 @@ function Workbench() {
   const restoredRef = useRef('')
   useEffect(() => {
     if (selected !== null || !book || busy || !books.includes(book)) return
-    const key = 'ink.last.' + workspace + '.' + book
+    const key = 'hakowire.last.' + workspace + '.' + book
     if (restoredRef.current === key) return
     restoredRef.current = key
     let last = ''
@@ -503,11 +503,11 @@ function Workbench() {
       if (drag.which === 'tree') {
         const next = Math.round(Math.max(150, Math.min(420, drag.treeW + (moveEvent.clientX - drag.x))))
         setTreeW(next)
-        try { localStorage.setItem('ink.tree-w', String(next)) } catch (err) { /* ignore */ }
+        try { localStorage.setItem('hakowire.tree-w', String(next)) } catch (err) { /* ignore */ }
       } else {
         const next = Math.round(Math.max(280, Math.min(620, drag.chatW - (moveEvent.clientX - drag.x))))
         setChatW(next)
-        try { localStorage.setItem('ink.chat-w', String(next)) } catch (err) { /* ignore */ }
+        try { localStorage.setItem('hakowire.chat-w', String(next)) } catch (err) { /* ignore */ }
       }
     }
     const up = () => {
@@ -557,7 +557,7 @@ function Workbench() {
     // 只插一条引用，不把全文灌进输入框；需要原文时让 agent 自己去素材库取。
     const ref = refEntry.book + '/' + refEntry.path
     const block = '\n\n【参考素材】' + ref +
-      '\n（要原文时用 ink_workspace 工具 read，workspace="reference"，path="' + ref + '"，不要凭空引用）\n'
+      '\n（要原文时用 hakowire_workspace 工具 read，workspace="reference"，path="' + ref + '"，不要凭空引用）\n'
     if (book) {
       const key = sessionProfile + '|' + book
       chatDrafts.current.set(key, (chatDrafts.current.get(key) || '') + block)
@@ -823,7 +823,7 @@ function Workbench() {
 
   const pickSkill = useCallback(name => {
     if (!name) return
-    editChat('请先使用 skill_view 加载 ink:' + name + '，再按技能流程处理以下需求。\n' + draft)
+    editChat('请先使用 skill_view 加载 hakowire:' + name + '，再按技能流程处理以下需求。\n' + draft)
   }, [draft, editChat])
 
   // Live text: the gateway streams deltas for this session; show them while the
@@ -1098,7 +1098,7 @@ function Workbench() {
       '3. 角色档案.md —— 每个角色：姓名/身份/性格/目标/关系/关键事件',
       '4. 世界观.md —— 时代背景/地理/势力/规则体系/专有名词',
       '5. 金手指.md —— 主角的核心优势/来源/限制/成长路径/代价（没有就写明没有）',
-      '要求：只做客观拆解，不编造；每完成一份就用 ink_workspace 写盘，写完告诉我完成了哪些文件。'
+      '要求：只做客观拆解，不编造；每完成一份就用 hakowire_workspace 写盘，写完告诉我完成了哪些文件。'
     ].join('\n')
     void send(prompt)
   }, [refSource, refBookName, send, compact])
@@ -1250,9 +1250,9 @@ function Workbench() {
       return jsxs('div', {
         className: 'ink-empty ink-welcome',
         children: [
-          inkIcon('book', 30),
+          hakowireIcon('book', 30),
           jsx('h2', { children: book ? '《' + book + '》' : '开始一本新书' }),
-          jsx('p', { children: book ? '打开目录选择文件或新建章节，也可以让 Hermes 起草下一章。' : '输入书名后，Ink 会为你建好目录和一份总纲。' }),
+          jsx('p', { children: book ? '打开目录选择文件或新建章节，也可以让 Hermes 起草下一章。' : '输入书名后，Hakowire 会为你建好目录和一份总纲。' }),
           jsx('button', {
             type: 'button',
             onClick: () => {
@@ -1306,7 +1306,7 @@ function Workbench() {
       jsxs('div', {
         className: 'ink-brandbar',
         children: [
-          jsx('span', { className: 'ink-logo', children: inkIcon('pen', 16) }),
+          jsx('span', { className: 'ink-logo', children: hakowireIcon('pen', 16) }),
           jsxs('span', { className: 'ink-brandname', children: [
             jsx('b', { children: 'Ink' }),
             jsx('i', { children: '长篇小说工作台' })
@@ -1330,7 +1330,7 @@ function Workbench() {
               setLeftView('project')
               setDrawer('')
               if (targetBook !== book) {
-                try { localStorage.setItem('ink.last.' + workspace + '.' + targetBook, path) } catch { /* optional */ }
+                try { localStorage.setItem('hakowire.last.' + workspace + '.' + targetBook, path) } catch { /* optional */ }
                 changeBook(targetBook)
               } else void open(path)
             },
@@ -1339,12 +1339,12 @@ function Workbench() {
           jsxs('button', {
             type: 'button', className: 'ink-pane-toggle', 'aria-pressed': showFiles,
             onClick: () => compact ? setDrawer(showFiles ? '' : 'files') : setFilesOpen(value => !value),
-            children: [inkIcon('files'), '目录']
+            children: [hakowireIcon('files'), '目录']
           }),
           jsxs('button', {
             type: 'button', className: 'ink-pane-toggle', 'aria-pressed': showChat,
             onClick: () => compact ? setDrawer(showChat ? '' : 'chat') : setChatOpen(value => !value),
-            children: [inkIcon('chat'), '对话']
+            children: [hakowireIcon('chat'), '对话']
           })
         ]
       }),
@@ -1364,7 +1364,7 @@ function Workbench() {
                 jsxs('span', {
                   className: 'ink-brand-cluster',
                   children: [
-                    inkIcon('book', 16),
+                    hakowireIcon('book', 16),
                     books.length > 0
                       ? jsx('select', {
                           className: 'ink-book-picker',
@@ -1386,7 +1386,7 @@ function Workbench() {
                       title: '新建一本书',
                       'aria-label': '新建一本书',
                       onClick: () => { setNewChapterOpen(false); setNewBookName(''); setNewBookOpen(open => !open) },
-                      children: inkIcon('add')
+                      children: hakowireIcon('add')
                     }),
                     jsx('button', {
                       type: 'button',
@@ -1394,7 +1394,7 @@ function Workbench() {
                       title: '刷新',
                       'aria-label': '刷新',
                       disabled: busy || saving,
-                      children: inkIcon('refresh')
+                      children: hakowireIcon('refresh')
                     }),
                     book
                       ? jsx('button', {
@@ -1403,7 +1403,7 @@ function Workbench() {
                           title: '打开成稿文件夹（无正文目录时打开本书目录）',
                           'aria-label': '打开成稿文件夹',
                           onClick: () => void openBookFolder(),
-                          children: inkIcon('folder')
+                          children: hakowireIcon('folder')
                         })
                       : null,
                     book
@@ -1414,7 +1414,7 @@ function Workbench() {
                           title: '删除这本书（连同目录下所有文件）',
                           'aria-label': '删除这本书',
                           onClick: () => void deleteBook(),
-                          children: inkIcon('trash')
+                          children: hakowireIcon('trash')
                         })
                       : null
                   ]
@@ -1469,13 +1469,13 @@ function Workbench() {
                     jsxs('button', {
                       type: 'button', disabled: busy || saving, 'aria-expanded': newChapterOpen,
                       onClick: () => { setNewBookOpen(false); setImportOpen(false); setNewChapterOpen(value => !value) },
-                      children: [inkIcon('add', 14), newChapterOpen ? '收起' : '新建章节']
+                      children: [hakowireIcon('add', 14), newChapterOpen ? '收起' : '新建章节']
                     }),
                     jsxs('button', {
                       type: 'button', disabled: busy || saving || importing, 'aria-expanded': importOpen,
                       title: '导入本地 .md / .txt 文件到当前书',
                       onClick: () => { setNewBookOpen(false); setNewChapterOpen(false); setImportOpen(value => !value) },
-                      children: [inkIcon('upload', 14), importing ? '导入中…' : '导入文件']
+                      children: [hakowireIcon('upload', 14), importing ? '导入中…' : '导入文件']
                     })
                   ]
                 }),
@@ -1839,7 +1839,7 @@ function Workbench() {
                     jsx('button', {
                       type: 'button',
                       className: 'ink-model-picker ink-writer-picker',
-                      title: '切换正文写手副模型（ink_draft 默认使用）',
+                      title: '切换正文写手副模型（hakowire_draft 默认使用）',
                       'aria-label': '选择写手副模型',
                       disabled: writerBusy,
                       'aria-expanded': writerOpen,
@@ -1947,7 +1947,7 @@ function Workbench() {
                               className: 'ink-model-list',
                               children: (() => {
                                 const q = skillQuery.trim().toLowerCase()
-                                const hits = INK_SKILLS.filter(skill => !q
+                                const hits = HAKOWIRE_SKILLS.filter(skill => !q
                                   || skill.name.toLowerCase().includes(q)
                                   || skill.label.toLowerCase().includes(q))
                                 if (hits.length === 0) {
@@ -1955,11 +1955,11 @@ function Workbench() {
                                 }
                                 return hits.map(skill => jsxs('button', {
                                   type: 'button',
-                                  title: 'ink:' + skill.name,
+                                  title: 'hakowire:' + skill.name,
                                   onClick: () => { setSkillOpen(false); pickSkill(skill.name) },
                                   children: [
                                     jsx('span', { children: skill.label }),
-                                    jsx('small', { children: 'ink:' + skill.name })
+                                    jsx('small', { children: 'hakowire:' + skill.name })
                                   ]
                                 }, skill.name))
                               })()
@@ -2031,7 +2031,7 @@ function Workbench() {
                       'aria-label': '附加文件',
                       disabled: sending,
                       onClick: () => chatFileInputRef.current?.click(),
-                      children: inkIcon('paperclip', 15)
+                      children: hakowireIcon('paperclip', 15)
                     }),
                     jsx('button', {
                       type: 'button',

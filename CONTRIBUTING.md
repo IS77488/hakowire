@@ -13,8 +13,8 @@ Hermes Agent 桌面端的**长篇小说**写作插件。范围是明确的：
 ## 本地跑起来
 
 ```bash
-git clone https://github.com/IS77488/hermes-ink-write.git "$HOME/.hermes/plugins/ink"
-hermes plugins enable ink
+git clone https://github.com/IS77488/hakowire.git "$HOME/.hermes/plugins/hakowire"
+hermes plugins enable hakowire
 hermes gateway run --replace          # 改了 dashboard 路由必须重启网关
 ```
 
@@ -44,9 +44,9 @@ CI 覆盖 Ubuntu 和 Windows 上的 Python 3.11 与 3.13。API 测试在临时�
 - **桌面插件不能用 JSX 语法**：宿主只解析 `@hermes/plugin-sdk`、`react`、`react/jsx-runtime`，
   必须用 `jsx()` / `jsxs()`。源码维护在 `desktop/src/`，样式维护在 `desktop/workbench.css`，
   修改后运行 `python scripts/build-desktop.py` 生成单文件 `desktop/plugin.js`（`build-css.py` 已保留为兼容入口）。
-- **工具处理器永不抛异常**：`ink_workspace` 一律返回 JSON 字符串，错误也包成 `{"error": ...}`。
-- **状态写入**统一走 `ink_state.record` 或 `record_analysis`。工具和面板都在本书的追踪目录内加锁，模型请求在锁外执行。
-- **`.md` 是投影，`.json` 是权威**：改展示逻辑请改 `ink_state.py` 里的 `render_*` 函数，
+- **工具处理器永不抛异常**：`hakowire_workspace` 一律返回 JSON 字符串，错误也包成 `{"error": ...}`。
+- **状态写入**统一走 `hakowire_state.record` 或 `record_analysis`。工具和面板都在本书的追踪目录内加锁，模型请求在锁外执行。
+- **`.md` 是投影，`.json` 是权威**：改展示逻辑请改 `hakowire_state.py` 里的 `render_*` 函数，
   不要在 API 层拼字符串。
 - 路径一律走 `_safe()` / `_book_rel()`，不要自己 `Path` 拼接，越界要 400 而不是静默失败。
 

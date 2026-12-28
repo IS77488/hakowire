@@ -14,11 +14,11 @@ def test_processes_preserve_every_entry(desk):
 import json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-import ink_state
+import hakowire_state
 
 book = Path(sys.argv[2])
 for i in range(8):
-    result = ink_state.record(book, 'track', {
+    result = hakowire_state.record(book, 'track', {
         'kind': 'fact', 'chapter': i+1, 'text': sys.argv[3] + '-' + str(i)
     })
     print(result['entry']['id'])

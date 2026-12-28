@@ -1,4 +1,4 @@
-/* Ink for Hermes · 主题变量沿用宿主，编辑后用 scripts/build-css.py 同步。 */
+/* Hakowire for Hermes · 主题变量沿用宿主，编辑后用 scripts/build-css.py 同步。 */
 .ink-host{
   --os-accent: var(--ui-accent, #6ff0c4);
   --os-accent-soft: color-mix(in srgb, var(--os-accent) 18%, transparent);

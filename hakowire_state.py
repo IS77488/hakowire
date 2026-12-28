@@ -3,7 +3,7 @@
 设计取自两个开源项目的共同结论：**一章写完必须结算状态，否则长篇必崩**。
 - 权威是 JSON（机器读写、可校验）：``追踪/连续性.json``、``追踪/章节摘要.json``
 - 投影是 markdown（人读、agent 读）：``追踪/连续性.md``、``追踪/前情提要.md``
-- agent 不手改 JSON，只通过 ``ink_workspace`` 的 ``track`` / ``summary`` 动作写
+- agent 不手改 JSON，只通过 ``hakowire_workspace`` 的 ``track`` / ``summary`` 动作写
 
 JSON 只做「追加 + 状态流转」，不做整体覆写；写盘用 tmp + os.replace。
 """
@@ -37,8 +37,8 @@ def _sibling(name: str):
     return module
 
 
-files = _sibling("ink_files")
-boards = _sibling("ink_boards")
+files = _sibling("hakowire_files")
+boards = _sibling("hakowire_boards")
 archive_version = files.archive_version
 
 CONTINUITY_JSON = "追踪/连续性.json"
@@ -258,7 +258,7 @@ def render_continuity_md(data: dict[str, Any]) -> str:
         "# 连续性账本",
         "",
         "> 由 `追踪/连续性.json` 自动生成，别手改这个文件。",
-        "> 动笔前读完；本章新增的伏笔/持有物/承诺/事实，写完用 `ink_workspace action=track` 记账。",
+        "> 动笔前读完；本章新增的伏笔/持有物/承诺/事实，写完用 `hakowire_workspace action=track` 记账。",
         "",
     ]
 
@@ -763,7 +763,7 @@ def _update(book: Path, key: str = "", change=None, *, validate=None) -> tuple:
                 try:
                     data[table_key] = _read_json(book / table_key, factory)
                 except ValueError as exc:
-                    logger.warning("ink: skipping corrupt unrelated table %s: %s", table_key, exc)
+                    logger.warning("hakowire: skipping corrupt unrelated table %s: %s", table_key, exc)
         if validate:
             validate(data)
         result = change(data[key]) if change else None

@@ -1,10 +1,10 @@
-# Ink · Long-form novel writing desk
+# Hakowire · Long-form novel writing desk
 
 [简体中文](README.md) · **English**
 
-Ink is a long-form novel writing plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agent) Desktop. Manage manuscripts, edit Markdown, and chat with Hermes. A continuity ledger and chapter summaries carry the story forward.
+Hakowire is a long-form novel writing plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agent) Desktop. Manage manuscripts, edit Markdown, and chat with Hermes. A continuity ledger and chapter summaries carry the story forward.
 
-**0.9.8** · Plugin ID `ink` · MIT · [Hermes guide in Chinese](docs/hermes-guide.md) · [Changelog](CHANGELOG.md)
+**1.0.0** · Plugin ID `hakowire` · MIT · [Hermes guide in Chinese](docs/hermes-guide.md) · [Changelog](CHANGELOG.md)
 
 ### Try a chapter
 
@@ -43,18 +43,18 @@ The original layout and skill packs come from [the upstream project](https://git
 Requires Hermes 0.23.6 or later. For an offline candidate follow the [Hermes guide](docs/hermes-guide.md). For a fresh GitHub installation of the remote version, run the following commands.
 
 ```bash
-git clone https://github.com/IS77488/hermes-ink-write.git "$HOME/.hermes/plugins/ink"
-hermes plugins enable ink
+git clone https://github.com/IS77488/hakowire.git "$HOME/.hermes/plugins/hakowire"
+hermes plugins enable hakowire
 ```
 
-The usual Windows path is `%LOCALAPPDATA%\hermes\plugins\ink`. Back up any existing installation first. Save all drafts and restart the backend that loads plugins, then refresh the desktop window and open 写作台 in the sidebar.
+The usual Windows path is `%LOCALAPPDATA%\hermes\plugins\hakowire`. Back up any existing installation first. Save all drafts and restart the backend that loads plugins, then refresh the desktop window and open 写作台 in the sidebar.
 
 ## Data
 
-Workspaces live in `~/Documents/ink-workspaces/`, one directory per book:
+Workspaces live in `~/Documents/hakowire-workspaces/`, one directory per book:
 
 ```
-ink-workspaces/novel/my-book/
+hakowire-workspaces/novel/my-book/
 ├── AGENTS.md          writing conventions (auto-generated, editable)
 ├── 大纲/ 正文/ 设定/ 素材/
 └── 追踪/
@@ -64,15 +64,15 @@ ink-workspaces/novel/my-book/
     └── other generated .md files
 ```
 
-Use `track`, `summary`, `idea` and the dedicated panels to update records. The generated Markdown files are read-only. Global reference material lives under `~/Documents/ink-workspaces/_reference/`. Listing a book leaves it untouched. Editing a manuscript adds any missing `AGENTS.md` conventions while preserving custom instructions.
+Use `track`, `summary`, `idea` and the dedicated panels to update records. The generated Markdown files are read-only. Global reference material lives under `~/Documents/hakowire-workspaces/_reference/`. Listing a book leaves it untouched. Editing a manuscript adds any missing `AGENTS.md` conventions while preserving custom instructions.
 
 Specify `book` to work in one book. For new files set `expected_revision=""`. For edits read first, then pass `revision` back as `expected_revision`. Preview replacements and check `glob="正文/*.md"` before applying changes.
 
 ## Tool and commands
 
-- Tool `ink_workspace`: `list` `read` `write` `search` `replace` `track` `summary` `idea`
+- Tool `hakowire_workspace`: `list` `read` `write` `search` `replace` `track` `summary` `idea`
 - Command `/story`
-- 14 skills under the `ink:*` namespace (`ink:story-long-write`, `ink:story-review`, `ink:story-deslop`, ...)
+- 14 skills under the `hakowire:*` namespace (`hakowire:story-long-write`, `hakowire:story-review`, `hakowire:story-deslop`, ...)
 
 ## Configuration
 
@@ -83,8 +83,8 @@ API keys are only read server-side and never sent to the page. The gateway defau
 
 | Behaviour | Detail |
 |---|---|
-| Loopback only | The panel API is mounted under the Hermes gateway at `/api/plugins/ink/*`; the gateway listens on `127.0.0.1` by default and requires a signed-in session |
-| File scope | Workspaces are fixed to `~/Documents/ink-workspaces/`; `_safe()` resolves the path and checks parents, returning 400 on escape |
+| Loopback only | The panel API is mounted under the Hermes gateway at `/api/plugins/hakowire/*`; the gateway listens on `127.0.0.1` by default and requires a signed-in session |
+| File scope | Workspaces are fixed to `~/Documents/hakowire-workspaces/`; `_safe()` resolves the path and checks parents, returning 400 on escape |
 | Directory browse | The reference picker starts in Documents and can list files and directories on other drives accessible to the current account |
 | Hooks | Use the active book for context. Successful changes to chapters can queue reminders and send optional board progress |
 | Model calls | Chat, review, pacing, style, volume summaries and reference analysis may send manuscript excerpts to the configured model services and incur charges |
@@ -96,18 +96,18 @@ integration points — nothing was scrubbed or hidden. Change the four places be
 
 | Workbench | Skill pack | Status |
 |---|---|---|
-| Novel | `skills/ink/` (14) | ✅ **implemented and registered** |
+| Novel | `skills/hakowire/` (14) | ✅ **implemented and registered** |
 | Short drama | `skills/_reserved/short-drama/` (12) | ⬜ reserved: pack present, unregistered, no UI |
 | Interactive game | `skills/_reserved/novel-to-game/` (5) | ⬜ reserved: pack present, unregistered, no UI |
 | Video recap | `skills/_reserved/video-recap/` (2) | ⬜ reserved: pack present, unregistered, no UI |
 
 The three reserved packs sit as-is in `skills/_reserved/`; `_register_skills()` only walks `PACKS`
-(currently `ink` alone), so they never appear in the `ink:*` skill list and have no command or UI.
+(currently `hakowire` alone), so they never appear in the `hakowire:*` skill list and have no command or UI.
 
 Four places to wire one up:
 
 1. **Skill pack**: move `skills/_reserved/<pack>/` to `skills/<pack>/` (or take the latest from upstream).
-   `_register_skills()` then registers each as `ink:<skill>` automatically.
+   `_register_skills()` then registers each as `hakowire:<skill>` automatically.
 2. **`__init__.py`**: add `<pack>: "<label>"` to `PACKS`, add `<pack>` to `WORKSPACES`, and call
    `ctx.register_command("<command>", _command_handler("<pack>"))`.
 3. **`dashboard/plugin_api.py`**: add `<pack>` to `WORKSPACES` (tree, read/write and import all follow that enum).
@@ -147,7 +147,7 @@ button, no write-back, no errors.
 ### Extension 2: writing → board (automatic write-back)
 
 - Every finished chapter — saved in the workbench as `正文/第N章.md`, or written by the agent through
-  `ink_workspace write` — appends a progress note ("已写 第N章 · M 字") to the **last section** of that
+  `hakowire_workspace write` — appends a progress note ("已写 第N章 · M 字") to the **last section** of that
   book's board.
 - It is delivered as a `kind=edit` message in the Whiteboard page's inbox, so it lands in seconds with no
   accept step.
@@ -157,7 +157,7 @@ button, no write-back, no errors.
 
 | File | What |
 |---|---|
-| `ink_boards.py` | Reads board snapshots for the current profile, prepares notes and queues progress on the most recently updated matching board |
+| `hakowire_boards.py` | Reads board snapshots for the current profile, prepares notes and queues progress on the most recently updated matching board |
 | `dashboard/plugin_api.py` | `GET /boards`, legacy `/chat` context and progress after `PUT /file` |
 | `__init__.py` | Session context and successful agent writes |
 | `desktop/plugin.js` | the "白板" button and its panel branch (search `boardsReady`) |

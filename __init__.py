@@ -1,4 +1,4 @@
-"""Ink 长篇小说写作台。桌面插件与智能体共同读写同一份工作区。"""
+"""Hakowire 长篇小说写作台。桌面插件与智能体共同读写同一份工作区。"""
 
 from __future__ import annotations
 
@@ -18,13 +18,13 @@ SKILLS_DIR = PLUGIN_DIR / "skills"
 WORKSPACES = ("novel", "reference")
 
 PACKS = {
-    "ink": "小说",
+    "hakowire": "小说",
 }
 
 WORKSPACE_TOOL = {
-    "name": "ink_workspace",
+    "name": "hakowire_workspace",
     "description": (
-        "Read and write the INK writing workbench. The workbench page in Hermes Desktop "
+        "Read and write the Hakowire writing workbench. The workbench page in Hermes Desktop "
         "shows the same files, so anything written here appears there immediately. "
         "action='list' returns the file tree (book-relative paths when book is supplied); "
         "action='read' returns one file; action='write' replaces a file's full content "
@@ -73,14 +73,14 @@ WORKSPACE_TOOL = {
 }
 
 DRAFT_TOOL = {
-    "name": "ink_draft",
+    "name": "hakowire_draft",
     "description": (
         "Delegate pure fiction prose drafting or revision to a dedicated writer provider (default: 'localwriter') "
         "without passing any tool schemas to the writer. Automatically bundles the book's hard constraints (⚠), "
         "连续性.md, 前情提要.md, 文风.md, and chapter outline (if present). "
         "Use this in a Chief-Editor + Dedicated-Writer workflow: YOU remain the Chief Editor responsible for "
         "reviewing the returned draft (constraints, continuity, voice, AI patterns), editing/polishing it "
-        "(or calling ink_draft again with revision_notes), saving the final chapter via ink_workspace(action='write'), "
+        "(or calling hakowire_draft again with revision_notes), saving the final chapter via hakowire_workspace(action='write'), "
         "and recording state via track/summary."
     ),
     "parameters": {
@@ -105,14 +105,40 @@ DRAFT_TOOL = {
 }
 
 
+def resolve_workspaces_root(docs_dir: Path | None = None) -> tuple[Path, str]:
+    """Resolve the workbench root directory without silently merging legacy data.
+
+    Returns ``(path, mode)`` where mode is one of:
+    - ``"override"``: explicit ``HAKOWIRE_WORKSPACES_DIR`` env var
+    - ``"new"``: fresh install or only ``hakowire-workspaces`` exists
+    - ``"legacy"``: only legacy ``ink-workspaces`` exists (reused as-is)
+    - ``"both"``: both directories exist; caller must ask user which to use
+    """
+    import os
+    override = (os.environ.get("HAKOWIRE_WORKSPACES_DIR") or "").strip()
+    if override:
+        return Path(override).expanduser(), "override"
+    docs = docs_dir if docs_dir is not None else (Path.home() / "Documents")
+    new_root = docs / "hakowire-workspaces"
+    legacy_root = docs / "ink-workspaces"
+    new_exists = new_root.exists()
+    legacy_exists = legacy_root.exists()
+    if new_exists and legacy_exists:
+        return new_root, "both"
+    if legacy_exists and not new_exists:
+        return legacy_root, "legacy"
+    return new_root, "new"
+
+
 def _root() -> Path:
-    return Path.home() / "Documents" / "ink-workspaces"
+    root, _ = resolve_workspaces_root()
+    return root
 
 
 def _base(workspace: str) -> Path:
     if workspace not in WORKSPACES:
         raise ValueError(f"unknown workspace {workspace!r}; use one of {list(WORKSPACES)}")
-    # 参考库是拆解素材的落点：<Documents>/ink-workspaces/_reference/
+    # 参考库是拆解素材的落点：<Documents>/hakowire-workspaces/_reference/
     base = _state_module().files.canonical(_root() / ("_reference" if workspace == "reference" else workspace))
     base.mkdir(parents=True, exist_ok=True)
     return base
@@ -231,37 +257,37 @@ def _state_module():
     """按文件路径加载，兼容 Hermes 的独立插件加载器，并按路径复用模块实例。"""
     import importlib.util
 
-    path = (Path(__file__).resolve().parent / "ink_state.py").resolve()
-    cached = sys.modules.get("ink_state")
+    path = (Path(__file__).resolve().parent / "hakowire_state.py").resolve()
+    cached = sys.modules.get("hakowire_state")
     if cached is not None:
         cached_file = getattr(cached, "__file__", None)
         if cached_file and Path(cached_file).resolve() == path:
             return cached
-    spec = importlib.util.spec_from_file_location("ink_state", path)
+    spec = importlib.util.spec_from_file_location("hakowire_state", path)
     module = importlib.util.module_from_spec(spec)
-    sys.modules["ink_state"] = module
+    sys.modules["hakowire_state"] = module
     spec.loader.exec_module(module)
     return module
 
 
 def _drafter_module():
-    """按文件路径加载同级 ink_drafter.py。"""
+    """按文件路径加载同级 hakowire_drafter.py。"""
     import importlib.util
 
-    path = (Path(__file__).resolve().parent / "ink_drafter.py").resolve()
-    cached = sys.modules.get("ink_drafter")
+    path = (Path(__file__).resolve().parent / "hakowire_drafter.py").resolve()
+    cached = sys.modules.get("hakowire_drafter")
     if cached is not None:
         cached_file = getattr(cached, "__file__", None)
         if cached_file and Path(cached_file).resolve() == path:
             return cached
-    spec = importlib.util.spec_from_file_location("ink_drafter", path)
+    spec = importlib.util.spec_from_file_location("hakowire_drafter", path)
     module = importlib.util.module_from_spec(spec)
-    sys.modules["ink_drafter"] = module
+    sys.modules["hakowire_drafter"] = module
     spec.loader.exec_module(module)
     return module
 
 
-def ink_draft(args: dict, *, get_cwd=None, **kwargs) -> str:
+def hakowire_draft(args: dict, *, get_cwd=None, **kwargs) -> str:
     """专职写手起草/返工工具处理器。所有结果（含错误）返回 JSON 字符串。"""
     try:
         base = _base("novel")
@@ -318,7 +344,7 @@ def _session_book(get_cwd) -> str:
     return ""
 
 
-def ink_workspace(args: dict, *, get_cwd=None, **kwargs) -> str:
+def hakowire_workspace(args: dict, *, get_cwd=None, **kwargs) -> str:
     """Tool handler. All outcomes, including errors, are JSON strings."""
     try:
         action = str(args.get("action") or "").strip()
@@ -388,7 +414,7 @@ def ink_workspace(args: dict, *, get_cwd=None, **kwargs) -> str:
 
 
 def _register_skills(ctx) -> int:
-    """Bundle registered skill packs as read-only ``ink:<name>`` skills."""
+    """Bundle registered skill packs as read-only ``hakowire:<name>`` skills."""
     count = 0
     for pack in PACKS:
         pack_dir = SKILLS_DIR / pack
@@ -402,7 +428,7 @@ def _register_skills(ctx) -> int:
                 ctx.register_skill(name, skill_md)
                 count += 1
             except Exception as exc:  # noqa: BLE001
-                logger.warning("ink: skill %s not registered: %s", name, exc)
+                logger.warning("hakowire: skill %s not registered: %s", name, exc)
     return count
 
 
@@ -412,8 +438,8 @@ def _command_handler(workspace: str):
     def handler(raw_args: str = "", **kwargs) -> str:
         pack = "story"
         return (
-            f"[ink] 工作区 {workspace} 已就绪。先用 skill_view 加载 ink:{pack} "
-            f"（或该包里的具体技能）再动手；所有文稿用 ink_workspace 工具读写，"
+            f"[ink] 工作区 {workspace} 已就绪。先用 skill_view 加载 hakowire:{pack} "
+            f"（或该包里的具体技能）再动手；所有文稿用 hakowire_workspace 工具读写，"
             f"workspace='{workspace}'，这样桌面端写作台面板会实时显示。\n"
             f"用户要求：{raw_args or '（未给出，先问要做什么）'}"
         )
@@ -500,7 +526,7 @@ def _continuity_context(book: Path) -> str:
         return ""
     chapters = state._chapter_files(book)
     tail = "、".join(chapter.stem for chapter in chapters[-3:]) or "（还没有正文）"
-    header = f"[ink 连续性上下文] 当前书：{book.name}\n最近章节：{tail}\n\n"
+    header = f"[hakowire 连续性上下文] 当前书：{book.name}\n最近章节：{tail}\n\n"
     body = "\n\n".join(sections)
     return (header + body)[:_TRACKING_LIMIT]
 
@@ -516,14 +542,14 @@ def _pre_llm_call(session_id: str = "", user_message: str = "", task_id: str = "
     if not book_name:
         return None
     book = _novel_root() / book_name
-    parts = [f"[ink 写作台] 当前书：{book_name}。用 ink_workspace 读写，路径以「{book_name}/」开头。"]
+    parts = [f"[hakowire 写作台] 当前书：{book_name}。用 hakowire_workspace 读写，路径以「{book_name}/」开头。"]
     try:
         wcfg = _drafter_module().load_writer_config(_root())
         if wcfg.get("provider"):
             label = f"{wcfg['provider']}/{wcfg['model']}" if wcfg.get("model") else wcfg["provider"]
-            parts.append(f"当前写手副模型：{label}（调用 ink_draft 不传 provider/model 即默认使用）")
+            parts.append(f"当前写手副模型：{label}（调用 hakowire_draft 不传 provider/model 即默认使用）")
     except Exception:
-        logger.debug("ink: writer config unavailable", exc_info=True)
+        logger.debug("hakowire: writer config unavailable", exc_info=True)
     if pending:
         parts.append(f"上一轮改动了 {pending}，请核对连续性账本和章节摘要。")
     if pending or _TRACKING_TRIGGER.search(str(user_message or "")):
@@ -536,7 +562,7 @@ def _pre_llm_call(session_id: str = "", user_message: str = "", task_id: str = "
         if notes:
             parts.append("写作参考（来自白板的设定和便签）\n" + notes)
     except Exception:
-        logger.debug("ink: whiteboard unavailable", exc_info=True)
+        logger.debug("hakowire: whiteboard unavailable", exc_info=True)
     return {"context": "\n\n".join(parts)}
 
 
@@ -546,13 +572,13 @@ def _note_board(book: str, text: str, *, dedupe_prefix: str = "", cooldown: floa
         boards.note(boards.directory(boards.hermes_home()), book, text,
                     dedupe_prefix=dedupe_prefix, cooldown=cooldown)
     except Exception:
-        logger.debug("ink: whiteboard unavailable", exc_info=True)
+        logger.debug("hakowire: whiteboard unavailable", exc_info=True)
 
 
 def _post_tool_call(tool_name: str = "", args=None, result=None, task_id: str = "",
                     session_id: str = "", **kwargs):
     """使用写入结果里的规范路径。失败、未变动、素材写入都不生成进度。"""
-    if tool_name != "ink_workspace" or not isinstance(args, dict) or args.get("action") != "write":
+    if tool_name != "hakowire_workspace" or not isinstance(args, dict) or args.get("action") != "write":
         return
     try:
         saved = json.loads(result) if isinstance(result, str) else result
@@ -582,11 +608,11 @@ def register(ctx):
     """注册小说技能、工作区工具和写作钩子。"""
     skills = _register_skills(ctx)
     get_cwd = getattr(ctx, "session_cwd", None)
-    ctx.register_tool(name="ink_workspace", toolset="ink_state", schema=WORKSPACE_TOOL,
-                      handler=partial(ink_workspace, get_cwd=get_cwd))
-    ctx.register_tool(name="ink_draft", toolset="ink_state", schema=DRAFT_TOOL,
-                      handler=partial(ink_draft, get_cwd=get_cwd))
+    ctx.register_tool(name="hakowire_workspace", toolset="hakowire_state", schema=WORKSPACE_TOOL,
+                      handler=partial(hakowire_workspace, get_cwd=get_cwd))
+    ctx.register_tool(name="hakowire_draft", toolset="hakowire_state", schema=DRAFT_TOOL,
+                      handler=partial(hakowire_draft, get_cwd=get_cwd))
     ctx.register_hook("pre_llm_call", partial(_pre_llm_call, get_cwd=get_cwd))
     ctx.register_hook("post_tool_call", _post_tool_call)
-    ctx.register_command("story", _command_handler("novel"), description="打开小说工作区并加载 Ink 写作技能", args_hint="<要做什么>")
-    logger.info("ink: %d bundled skills, 2 tools, 1 command", skills)
+    ctx.register_command("story", _command_handler("novel"), description="打开小说工作区并加载 Hakowire 写作技能", args_hint="<要做什么>")
+    logger.info("hakowire: %d bundled skills, 2 tools, 1 command", skills)

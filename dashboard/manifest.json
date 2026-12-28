@@ -1,8 +1,8 @@
 {
-  "name": "ink",
-  "label": "INK 写作台",
+  "name": "hakowire",
+  "label": "Hakowire 写作台",
   "description": "长篇小说写作台，支持章节编辑、历史版本、连续性账本、审校和素材库。",
   "icon": "BookOpen",
-  "tab": { "path": "/ink", "hidden": true },
+  "tab": { "path": "/hakowire", "hidden": true },
   "api": "plugin_api.py"
 }

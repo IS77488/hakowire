@@ -24,7 +24,7 @@ def _module(name: str, path: str):
 def desk(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "user"))
     monkeypatch.delenv("HERMES_PROFILE", raising=False)
-    api = _module("ink_test_api", "dashboard/plugin_api.py")
+    api = _module("hakowire_test_api", "dashboard/plugin_api.py")
     plugin = _module("ink_test_plugin", "__init__.py")
     monkeypatch.setattr(plugin, "_root", lambda: tmp_path)
     monkeypatch.setattr(api, "_root", lambda: tmp_path)
@@ -37,7 +37,7 @@ def desk(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "_gateway", no_network)
 
     def tool(action, **args):
-        return json.loads(plugin.ink_workspace({"action": action, **args}))
+        return json.loads(plugin.hakowire_workspace({"action": action, **args}))
 
     return SimpleNamespace(api=api, plugin=plugin, tool=tool, state=api.state, files=api.files,
                            call_model=call_model,

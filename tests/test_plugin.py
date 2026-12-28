@@ -78,7 +78,7 @@ def test_workspace_tool_rejects_path_escape(tmp_path, monkeypatch):
     monkeypatch.setattr(plugin, "_root", lambda: tmp_path)
     (tmp_path / "novel").mkdir(parents=True, exist_ok=True)
 
-    out = json.loads(plugin.ink_workspace({"action": "read", "path": "../../etc/passwd"}))
+    out = json.loads(plugin.hakowire_workspace({"action": "read", "path": "../../etc/passwd"}))
     assert "error" in out
 
 
@@ -87,12 +87,12 @@ def test_workspace_write_then_read_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(plugin, "_root", lambda: tmp_path)
     (tmp_path / "novel").mkdir(parents=True, exist_ok=True)
 
-    written = json.loads(plugin.ink_workspace(
+    written = json.loads(plugin.hakowire_workspace(
         {"action": "write", "path": "测试书/正文/第001章.md", "content": "# 第一章\n雨夜。"}
     ))
     assert written.get("ok") is True
 
-    read = json.loads(plugin.ink_workspace({"action": "read", "path": "测试书/正文/第001章.md"}))
+    read = json.loads(plugin.hakowire_workspace({"action": "read", "path": "测试书/正文/第001章.md"}))
     assert read["content"].startswith("# 第一章")
 
     # 建书时自动落一份 AGENTS.md
@@ -171,7 +171,7 @@ def test_workspace_session_book_does_not_nest_new_book_path(tmp_path, monkeypatc
     get_cwd = lambda: old_book
 
     # 相对书内路径（无书名前缀）仍自动落到当前会话书
-    r1 = json.loads(plugin.ink_workspace(
+    r1 = json.loads(plugin.hakowire_workspace(
         {"action": "write", "path": "正文/第001章.md", "content": "旧书第一章"},
         get_cwd=get_cwd,
     ))
@@ -179,7 +179,7 @@ def test_workspace_session_book_does_not_nest_new_book_path(tmp_path, monkeypatc
     assert (old_book / "正文" / "第001章.md").is_file()
 
     # 未创建的新书带明确书名/标准目录前缀时，不得嵌套进 旧书/
-    r2 = json.loads(plugin.ink_workspace(
+    r2 = json.loads(plugin.hakowire_workspace(
         {"action": "write", "path": "新书/大纲/总纲.md", "content": "新书总纲"},
         get_cwd=get_cwd,
     ))
@@ -188,7 +188,7 @@ def test_workspace_session_book_does_not_nest_new_book_path(tmp_path, monkeypatc
     assert not (old_book / "新书").exists()
 
     # 显式传入旧书却给出新书路径时，明确报错而不是静默嵌套
-    r3 = json.loads(plugin.ink_workspace(
+    r3 = json.loads(plugin.hakowire_workspace(
         {"action": "write", "book": "旧书", "path": "另一新书/正文/第001章.md", "content": "错位"},
         get_cwd=get_cwd,
     ))

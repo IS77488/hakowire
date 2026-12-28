@@ -47,7 +47,6 @@ test('旧桌面桥收到 409 不重复发起导入，真实 404 仍能回退旧�
     async api({ path }) {
       requests.push(path)
       if (path.endsWith('/reference/import')) throw ipcError(409, '{"detail":"已保留原文件 404.md"}')
-      if (path === '/api/plugins/ink/tree') throw ipcError(404, '{"detail":"Not Found"}')
       return { entries: [] }
     }
   } } })
@@ -56,7 +55,7 @@ test('旧桌面桥收到 409 不重复发起导入，真实 404 仍能回退旧�
     return true
   })
   assert.deepEqual(await api('/tree'), { entries: [] })
-  assert.deepEqual(requests, ['/api/plugins/ink/reference/import', '/api/plugins/ink/tree', '/api/plugins/oh-story/tree'])
+  assert.deepEqual(requests, ['/api/plugins/hakowire/reference/import', '/api/plugins/hakowire/tree'])
 })
 
 test('仅有状态码时仍显示中文保护提示，其他失败不误报保护', () => {
@@ -88,21 +87,41 @@ test('找不到素材属于资源缺失，HTTP 和桌面桥都保留原因，不
       assert.equal(importFeedback(err).error, '导入失败：找不到该素材')
       return true
     })
-    assert.deepEqual(requests, ['/api/plugins/ink/reference/import'])
+    assert.deepEqual(requests, ['/api/plugins/hakowire/reference/import'])
   }
 })
 
-test('不同宿主的路由缺失提示仍能触发旧插件路径回退', async () => {
-  for (const err of [new Error('404 Not Found'), new Error('Request failed with status code 404'),
-    ipcError(400, 'Unknown plugin: ink'), { status: 404 }]) {
-    const { api } = loadDesktop({ host: {}, window: { hermesDesktop: {
-      async api({ path }) {
-        if (path === '/api/plugins/ink/tree') throw err
-        return path
-      }
-    } } })
-    assert.equal(await api('/tree'), '/api/plugins/oh-story/tree')
+test('missingRoute 正确识别插件路由缺失与普通 404 区别，migrateLegacyStorage 保留旧键且不覆盖新键', () => {
+  const { missingRoute, migrateLegacyStorage } = loadDesktop()
+  assert.equal(missingRoute(new Error('404 Not Found')), true)
+  assert.equal(missingRoute(ipcError(400, 'Unknown plugin: hakowire')), true)
+  assert.equal(missingRoute(ipcError(404, '{"detail":"找不到该素材"}')), false)
+
+  const store = new Map([
+    ['ink.drafts.v1', '{"a":1}'],
+    ['ink.book-sessions.v1', '{"s":1}'],
+    ['hakowire.book-sessions.v1', '{"existing":true}'],
+    ['ink.tools.pinned', '["ctx"]'],
+    ['ink.tree-w', '260'],
+    ['ink.chat-w', '410'],
+    ['ink.last.novel.test', '正文/第002章.md'],
+  ])
+  const mockStorage = {
+    get length() { return store.size },
+    key: i => [...store.keys()][i] ?? null,
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)) },
   }
+  const count = migrateLegacyStorage(mockStorage)
+  assert.equal(count, 5)
+  assert.equal(store.get('hakowire.drafts.v1'), '{"a":1}')
+  assert.equal(store.get('ink.drafts.v1'), '{"a":1}')
+  assert.equal(store.get('hakowire.book-sessions.v1'), '{"existing":true}')
+  assert.equal(store.get('hakowire.tools.pinned'), '["ctx"]')
+  assert.equal(store.get('hakowire.tree-w'), '260')
+  assert.equal(store.get('hakowire.chat-w'), '410')
+  assert.equal(store.get('hakowire.last.novel.test'), '正文/第002章.md')
+  assert.equal(migrateLegacyStorage(mockStorage), 0)
 })
 
 function deferred() {
@@ -116,10 +135,10 @@ function file(path, content, revision = content) {
 }
 
 test('技能选择器仅展示真正注册的技能', () => {
-  const { INK_SKILLS } = loadDesktop()
-  const bundled = readdirSync(new URL('../skills/ink/', import.meta.url), { withFileTypes: true })
+  const { HAKOWIRE_SKILLS } = loadDesktop()
+  const bundled = readdirSync(new URL('../skills/hakowire/', import.meta.url), { withFileTypes: true })
     .filter(row => row.isDirectory()).map(row => row.name).sort()
-  assert.deepEqual(INK_SKILLS.map(row => row.name).sort(), bundled)
+  assert.deepEqual(HAKOWIRE_SKILLS.map(row => row.name).sort(), bundled)
 })
 
 test('书名带章节号时不影响当前章号，文件顺序和导航按数值排序', () => {
@@ -185,7 +204,7 @@ test('异步会话创建乱序完成时，分别保留每本书与智能体的�
   await desktop.ensureBookSession('雪城', '雪城', '')
   gate.resolve()
   await a
-  assert.deepEqual(Object.keys(JSON.parse(storage.get('ink.book-sessions.v1'))).sort(), ['writer|月港', '雪城'])
+  assert.deepEqual(Object.keys(JSON.parse(storage.get('hakowire.book-sessions.v1'))).sort(), ['writer|月港', '雪城'])
 })
 
 test('同一本书的重复会话请求只创建一次，切换 profile 时提示词与会话独立', async () => {
@@ -416,7 +435,7 @@ test('草稿快照可跨实例恢复并在保存后清除', () => {
     path: first, content: '崩溃前草稿', saved: '原稿', revision: 'r1', stamp: 's1', readonly: false, conflict: null
   })
   assert.equal(firstDesk.saveDraftSnapshot(), true)
-  assert.ok(store.has('ink.drafts.v1'))
+  assert.ok(store.has('hakowire.drafts.v1'))
 
   const secondDesk = loadDesktop({ localStorage })
   assert.equal(secondDesk.manuscriptDrafts.size, 0)
@@ -425,12 +444,12 @@ test('草稿快照可跨实例恢复并在保存后清除', () => {
 
   secondDesk.manuscriptDrafts.clear()
   assert.equal(secondDesk.saveDraftSnapshot(), true)
-  assert.equal(store.has('ink.drafts.v1'), false)
+  assert.equal(store.has('hakowire.drafts.v1'), false)
 })
 
 test('extractSessionRoute 与 ensureBookSession 区分新建与恢复会话的模型信息', async () => {
   const storage = new Map([
-    ['ink.book-sessions.v1', JSON.stringify({ 月港: { runtime: 'rt1', stored: 'st1' } })]
+    ['hakowire.book-sessions.v1', JSON.stringify({ 月港: { runtime: 'rt1', stored: 'st1' } })]
   ])
   const desk = loadDesktop({
     host: {
@@ -458,7 +477,7 @@ test('extractSessionRoute 与 ensureBookSession 区分新建与恢复会话的�
   assert.equal(created.resumedRoute, null)
 })
 
-test('desktop/src 每个模块都能独立解析，核心组件与 inkIcon 均位于模块顶层', () => {
+test('desktop/src 每个模块都能独立解析，核心组件与 hakowireIcon 均位于模块顶层', () => {
   const srcDir = new URL('../desktop/src/', import.meta.url)
   const files = readdirSync(srcDir).filter(name => name.endsWith('.js')).sort()
   assert.ok(files.length >= 7)
@@ -467,10 +486,10 @@ test('desktop/src 每个模块都能独立解析，核心组件与 inkIcon 均�
     assert.doesNotThrow(() => new Function(code), `模块 ${name} 无法独立解析，可能存在跨文件截断`)
   }
   const desk = loadDesktop({ jsx: (type, props) => ({ type, props }) })
-  for (const key of ['inkIcon', 'ProjectFileNav', 'ReferenceNav', 'ToolPanel', 'ChatLog', 'FindReplaceBar', 'BrowseDialog', 'Workbench']) {
+  for (const key of ['hakowireIcon', 'ProjectFileNav', 'ReferenceNav', 'ToolPanel', 'ChatLog', 'FindReplaceBar', 'BrowseDialog', 'Workbench']) {
     assert.equal(typeof desk[key], 'function', `${key} 应位于模块顶层`)
   }
-  assert.equal(desk.inkIcon('pen').type, 'svg')
+  assert.equal(desk.hakowireIcon('pen').type, 'svg')
 })
 
 test('Workbench 顶层渲染烟雾测试（不触发 ReferenceError）', () => {
@@ -506,7 +525,7 @@ test('Workbench 顶层渲染烟雾测试（不触发 ReferenceError）', () => {
 
 test('errorMessage 对 404 / Plugin not found 返回中文引导且不误伤普通 404 或其他状态码', () => {
   const { errorMessage } = loadDesktop()
-  const friendly = '当前聚焦的智能体/连接未启用 Ink 插件（Plugin not found），请先在左侧切换到已启用 Ink 的智能体会话后再点刷新。'
+  const friendly = '当前聚焦的智能体/连接未启用 Hakowire 插件（Plugin not found），请先在左侧切换到已启用 Hakowire 的智能体会话后再点刷新。'
   for (const err of [
     ipcError(404, '{"detail":"Plugin not found"}'),
     new Error('HTTP 404 Not Found: {"detail":"Plugin not found"}'),

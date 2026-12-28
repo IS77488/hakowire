@@ -7,11 +7,11 @@ const code = readFileSync(new URL('../desktop/plugin.js', import.meta.url), 'utf
 
 export function loadDesktop(bindings = {}) {
   const names = Object.keys(bindings)
-  const run = new Function(...names, code + '\nreturn { plugin, Workbench, INK_SKILLS, splitAux, modelsFor, nextAux, ' +
+  const run = new Function(...names, code + '\nreturn { plugin, Workbench, HAKOWIRE_SKILLS, splitAux, modelsFor, nextAux, ' +
     'chapterNoOf, analysisFor, chunkChapters, groupFiles, chapterNav, renderMarkdown, diskPage, syncPage, ' +
     'useManuscript, manuscriptDrafts, extractSessionRoute, ensureBookSession, fileURL, messageText, readBookHistory, ' +
-    'api, errorMessage, importFeedback, countHan, findMatches, replaceMatch, replaceAllMatches, ' +
-    'saveDraftSnapshot, restoreDraftSnapshot, inkIcon, sanitizeImportName, formatChatAttachments, ' +
+    'api, missingRoute, migrateLegacyStorage, errorMessage, importFeedback, countHan, findMatches, replaceMatch, replaceAllMatches, ' +
+    'saveDraftSnapshot, restoreDraftSnapshot, hakowireIcon, sanitizeImportName, formatChatAttachments, ' +
     'ProjectFileNav, ReferenceNav, ToolPanel, ChatLog, ' +
     'FindReplaceBar, BrowseDialog }')
   return run(...Object.values(bindings))

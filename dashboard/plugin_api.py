@@ -1,4 +1,4 @@
-"""Ink 桌面写作台的 FastAPI 路由，挂载于 /api/plugins/ink/。"""
+"""Hakowire 桌面写作台的 FastAPI 路由，挂载于 /api/plugins/hakowire/。"""
 
 from __future__ import annotations
 
@@ -25,18 +25,18 @@ router = APIRouter()
 
 
 def _load_state():
-    """ink_state.py 在插件根目录；plugin_api 是按文件路径加载的，按路径复用模块实例。"""
+    """hakowire_state.py 在插件根目录；plugin_api 是按文件路径加载的，按路径复用模块实例。"""
     import importlib.util
 
-    path = (Path(__file__).resolve().parent.parent / "ink_state.py").resolve()
-    cached = sys.modules.get("ink_state")
+    path = (Path(__file__).resolve().parent.parent / "hakowire_state.py").resolve()
+    cached = sys.modules.get("hakowire_state")
     if cached is not None:
         cached_file = getattr(cached, "__file__", None)
         if cached_file and Path(cached_file).resolve() == path:
             return cached
-    spec = importlib.util.spec_from_file_location("ink_state", path)
+    spec = importlib.util.spec_from_file_location("hakowire_state", path)
     module = importlib.util.module_from_spec(spec)
-    sys.modules["ink_state"] = module
+    sys.modules["hakowire_state"] = module
     spec.loader.exec_module(module)
     return module
 
@@ -46,18 +46,18 @@ files = state.files
 
 
 def _load_drafter():
-    """按路径加载同级 ink_drafter.py。"""
+    """按路径加载同级 hakowire_drafter.py。"""
     import importlib.util
 
-    path = (Path(__file__).resolve().parent.parent / "ink_drafter.py").resolve()
-    cached = sys.modules.get("ink_drafter")
+    path = (Path(__file__).resolve().parent.parent / "hakowire_drafter.py").resolve()
+    cached = sys.modules.get("hakowire_drafter")
     if cached is not None:
         cached_file = getattr(cached, "__file__", None)
         if cached_file and Path(cached_file).resolve() == path:
             return cached
-    spec = importlib.util.spec_from_file_location("ink_drafter", path)
+    spec = importlib.util.spec_from_file_location("hakowire_drafter", path)
     module = importlib.util.module_from_spec(spec)
-    sys.modules["ink_drafter"] = module
+    sys.modules["hakowire_drafter"] = module
     spec.loader.exec_module(module)
     return module
 WORKSPACES = ("novel",)
@@ -69,9 +69,34 @@ def _home() -> Path:
     return state.boards.hermes_home()
 
 
+def resolve_workspaces_root(docs_dir: Path | None = None) -> tuple[Path, str]:
+    """Resolve the workbench root directory without silently merging legacy data.
+
+    Returns ``(path, mode)`` where mode is one of:
+    - ``"override"``: explicit ``HAKOWIRE_WORKSPACES_DIR`` env var
+    - ``"new"``: fresh install or only ``hakowire-workspaces`` exists
+    - ``"legacy"``: only legacy ``ink-workspaces`` exists (reused as-is)
+    - ``"both"``: both directories exist; caller must ask user which to use
+    """
+    import os
+    override = (os.environ.get("HAKOWIRE_WORKSPACES_DIR") or "").strip()
+    if override:
+        return Path(override).expanduser(), "override"
+    docs = docs_dir if docs_dir is not None else (Path.home() / "Documents")
+    new_root = docs / "hakowire-workspaces"
+    legacy_root = docs / "ink-workspaces"
+    new_exists = new_root.exists()
+    legacy_exists = legacy_root.exists()
+    if new_exists and legacy_exists:
+        return new_root, "both"
+    if legacy_exists and not new_exists:
+        return legacy_root, "legacy"
+    return new_root, "new"
+
+
 def _root() -> Path:
-    docs = Path.home() / "Documents"
-    return docs / "ink-workspaces"
+    root, _ = resolve_workspaces_root()
+    return root
 
 
 def _workspace(ws: str) -> Path:
@@ -935,7 +960,7 @@ PACING_SCHEMA = """{
 
 
 def _pacing_problems(rows: list[dict[str, Any]]) -> list[dict[str, str]]:
-    """规则检测只有一份实现，放在 ink_state 里，工具与 API 共用。"""
+    """规则检测只有一份实现，放在 hakowire_state 里，工具与 API 共用。"""
     return state.pacing_problems(rows)
 
 
@@ -1340,7 +1365,7 @@ def chat(body: dict = Body(...)) -> dict:
             context = ""
 
     system = (
-        "你是 INK 写作台里的写作助手。工作区是本地 markdown 项目，"
+        "你是 Hakowire 写作台里的写作助手。工作区是本地 markdown 项目，"
         "你的回答会直接显示在写作台右侧。要改文件时，用 ```file:相对路径 代码块 给出完整新内容，"
         "写作台会把它展示成可一键应用的改动。保持简洁，不要客套。"
     )
@@ -1381,7 +1406,7 @@ def chat(body: dict = Body(...)) -> dict:
 
 
 # ── 参考小说库：拆解出来的素材 ──────────────────────────────────────────────
-# 一本书拆成五类素材，落在 <Documents>/ink-workspaces/_reference/<书名>/：
+# 一本书拆成五类素材，落在 <Documents>/hakowire-workspaces/_reference/<书名>/：
 #   章节摘要/第NNN章.md、全书概要.md、角色档案.md、世界观.md、金手指.md
 # 写作时可以把条目附加到对话，或导入项目成为可检索文件。
 

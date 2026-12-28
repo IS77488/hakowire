@@ -1,14 +1,14 @@
-# Ink · 长篇小说写作台
+# Hakowire · 长篇小说写作台
 
 **简体中文** · [English](README.en.md)
 
-Ink 是 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 桌面端的长篇小说写作插件。左侧管理书目、章节与素材，中间编辑 Markdown，右侧与 Hermes 对话。写完一章后，用连续性账本和摘要记录发生了什么，方便下一章接着写。
+Hakowire 是 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 桌面端的长篇小说写作插件。左侧管理书目、章节与素材，中间编辑 Markdown，右侧与 Hermes 对话。写完一章后，用连续性账本和摘要记录发生了什么，方便下一章接着写。
 
-**0.9.8** · 插件 ID `ink` · MIT · [给 Hermes 的使用说明](docs/hermes-guide.md) · [更新记录](CHANGELOG.md)
+**1.0.0** · 插件 ID `hakowire` · MIT · [给 Hermes 的使用说明](docs/hermes-guide.md) · [更新记录](CHANGELOG.md)
 
 ### 第一次试写
 
-1. 通过下方安装步骤加载插件。已有离线包时，先在解压后的 `ink` 目录运行 `python -I -B tests/selftest.py`，无需联网。
+1. 通过下方安装步骤加载插件。已有离线包时，先在解压后的 `hakowire` 目录运行 `python -I -B tests/selftest.py`，无需联网。
 2. 进入「写作台」，用「＋」新建测试书，填好总纲。点「新建章节」输入标题，自动生成 `正文/第001章.md`。
 3. 编辑后用 `Ctrl+S` 或 `⌘S` 保存。切换文件会在窗口内保留草稿，刷新或退出前务必保存所有带圆点的文件。
 4. 如果 Hermes 同时改了正文，先比较磁盘稿和草稿。可把草稿另存到 `草稿/`，再决定保留哪份。用「历史」查看差异或恢复旧稿。
@@ -17,7 +17,7 @@ Ink 是 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 桌面端�
 
 ![写作台布局示意，截图来自早期版本](assets/screenshot-workbench.png)
 
-原始布局及技能包来自 [上游项目](https://github.com/zenstory-ai/oh-story-dsh)（MIT，提交 `b920a75afe`）。
+Hakowire 是一款采用 MIT 协议的第三方 Hermes 创作工作台。项目的核心功能由本项目独立实现，部分创作工作流受到 Narcooo/inkos 的启发。项目保留了来自 zenstory-ai/oh-story-dsh 的 MIT 授权技能资源（提交 `b920a75afe`），具体来源及版权信息见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 [docs/provenance.md](docs/provenance.md)。
 
 ## 已实现（小说）
 
@@ -43,18 +43,18 @@ Ink 是 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 桌面端�
 需要 Hermes ≥ 0.23.6。离线安装包按[离线测试说明](docs/hermes-guide.md)加载。下列命令用于从 GitHub 全新安装远端版本，已有安装时先备份插件、保存草稿并安排重启。
 
 ```bash
-git clone https://github.com/IS77488/hermes-ink-write.git "$HOME/.hermes/plugins/ink"
-hermes plugins enable ink
+git clone https://github.com/IS77488/hakowire.git "$HOME/.hermes/plugins/hakowire"
+hermes plugins enable hakowire
 ```
 
-Windows 默认位置为 `%LOCALAPPDATA%\hermes\plugins\ink`。按宿主的启动方式重启加载插件的网关或面板服务，再刷新桌面窗口，在侧栏打开「写作台」。
+Windows 默认位置为 `%LOCALAPPDATA%\hermes\plugins\hakowire`。按宿主的启动方式重启加载插件的网关或面板服务，再刷新桌面窗口，在侧栏打开「写作台」。
 
 ## 数据
 
-写作工作区默认落在 `~/Documents/ink-workspaces/`，每本书一个目录：
+写作工作区默认落在 `~/Documents/hakowire-workspaces/`，每本书一个目录：
 
 ```
-ink-workspaces/novel/我的书/
+hakowire-workspaces/novel/我的书/
 ├── AGENTS.md          写作约定（自动生成，可改）
 ├── 大纲/ 正文/ 设定/ 素材/
 └── 追踪/
@@ -65,17 +65,17 @@ ink-workspaces/novel/我的书/
     └── 其他生成的 .md   账本、前情提要、审校、节奏、文风、灵感
 ```
 
-原则：**JSON 是权威，MD 是投影**。agent 不手改 JSON，只经 `ink_workspace` 工具的 `track` / `summary` / `idea` 动作写。
+原则：**JSON 是权威，MD 是投影**。agent 不手改 JSON，只经 `hakowire_workspace` 工具的 `track` / `summary` / `idea` 动作写。
 
-全局参考库在 `~/Documents/ink-workspaces/_reference/`。列目录不会修改旧书。写入当前书时会补充缺少的 `AGENTS.md` 约定，已有自定义内容会保留。
+全局参考库在 `~/Documents/hakowire-workspaces/_reference/`。列目录不会修改旧书。写入当前书时会补充缺少的 `AGENTS.md` 约定，已有自定义内容会保留。
 
 ## 工具与命令
 
 传 `book` 可限定书目。新建文件用 `expected_revision=""`，修改前先 `read`，再传回读取到的 `revision` 作为 `expected_revision`。批量替换默认只预览，指定书目与 `glob="正文/*.md"` 后核对命中范围。历史和自动投影不会被批量替换。
 
-- 工具 `ink_workspace`：`list` `read` `write` `search` `replace` `track` `summary` `idea`
+- 工具 `hakowire_workspace`：`list` `read` `write` `search` `replace` `track` `summary` `idea`
 - 命令 `/story`
-- 技能 14 个，命名空间 `ink:*`（`ink:story-long-write`、`ink:story-review`、`ink:story-deslop` …）
+- 技能 14 个，命名空间 `hakowire:*`（`hakowire:story-long-write`、`hakowire:story-review`、`hakowire:story-deslop` …）
 
 ## 配置
 
@@ -86,8 +86,8 @@ API key 只在服务端读取，不下发到页面。未选择辅助模型时使
 
 | 行为 | 说明 |
 |---|---|
-| 只监听本机 | 面板 API 挂在 Hermes 网关的 `/api/plugins/ink/*`，网关默认只听 `127.0.0.1`，且需登录会话 |
-| 文件读写范围 | 工作区固定为 `~/Documents/ink-workspaces/`；`_safe()` 用 `resolve()` + 父目录判断，越界直接 400 |
+| 只监听本机 | 面板 API 挂在 Hermes 网关的 `/api/plugins/hakowire/*`，网关默认只听 `127.0.0.1`，且需登录会话 |
+| 文件读写范围 | 工作区固定为 `~/Documents/hakowire-workspaces/`；`_safe()` 用 `resolve()` + 父目录判断，越界直接 400 |
 | 目录浏览 | 素材选择器默认从文档目录开始，可列出当前账户有权读取的其他目录和盘符中的文件名 |
 | 钩子 | 按当前会话目录补充本书上下文。正文写入成功且有变化时提醒核对账本，并可向白板发送进度 |
 | 模型调用 | 对话与辅助模型都由**服务端**发起；API key 从 `config.yaml` 读取，页面拿不到。辅助模型只连你自己配置的 `base_url` |
@@ -100,18 +100,18 @@ API key 只在服务端读取，不下发到页面。未选择辅助模型时使
 
 | 工作区 | 技能包 | 状态 |
 |---|---|---|
-| 小说 | `skills/ink/`（14 个） | ✅ **已实现并注册** |
+| 小说 | `skills/hakowire/`（14 个） | ✅ **已实现并注册** |
 | 短剧 | `skills/_reserved/short-drama/`（12 个） | ⬜ 预留：技能包在，未注册、无界面 |
 | 互动游戏 | `skills/_reserved/novel-to-game/`（5 个） | ⬜ 预留：技能包在，未注册、无界面 |
 | 视频解说 | `skills/_reserved/video-recap/`（2 个） | ⬜ 预留：技能包在，未注册、无界面 |
 
-三个预留包原样放在 `skills/_reserved/`，`_register_skills()` 只遍历 `PACKS`（当前只有 `ink`），
-所以它们不会出现在 `ink:*` 技能列表里，也没有对应的命令和界面。
+三个预留包原样放在 `skills/_reserved/`，`_register_skills()` 只遍历 `PACKS`（当前只有 `hakowire`），
+所以它们不会出现在 `hakowire:*` 技能列表里，也没有对应的命令和界面。
 
 接入一个工作区要改四处：
 
 1. **技能包**：把 `skills/_reserved/<pack>/` 移到 `skills/<pack>/`（或从上游取最新版），
-   `_register_skills()` 会自动遍历注册成 `ink:<技能名>`。
+   `_register_skills()` 会自动遍历注册成 `hakowire:<技能名>`。
 2. **`__init__.py`**：`PACKS` 加一行 `<pack>: "<中文名>"`，`WORKSPACES` 加 `<pack>`；
    再 `ctx.register_command("<命令>", _command_handler("<pack>"))`。
 3. **`dashboard/plugin_api.py`**：`WORKSPACES` 加 `<pack>`（文件树、读写、导入都按这个枚举走）。
@@ -145,7 +145,7 @@ Hermes Desktop 的白板插件，板子有路线图 / 分栏 / 发散图三种�
 
 ### 扩展二：写作 → 白板（写完自动回写）
 
-- 每写完一章——`正文/第N章.md` 在写作台里保存，或 agent 通过 `ink_workspace write` 落盘——
+- 每写完一章——`正文/第N章.md` 在写作台里保存，或 agent 通过 `hakowire_workspace write` 落盘——
   自动往这本书的板子**最后一个分区**追加一条进度便签：「已写 第N章 · M 字」。
 - 实现方式是直接往白板页面的 inbox 投一条 `kind=edit` 消息，页面几秒内应用，**不需要点接受**。
 - 白板没装、或板名不含书名，就静默跳过，不会报错。
@@ -154,7 +154,7 @@ Hermes Desktop 的白板插件，板子有路线图 / 分栏 / 发散图三种�
 
 | 位置 | 内容 |
 |---|---|
-| `ink_boards.py` | 按当前 profile 读取快照，生成摘要，向最近更新的匹配板发送进度 |
+| `hakowire_boards.py` | 按当前 profile 读取快照，生成摘要，向最近更新的匹配板发送进度 |
 | `dashboard/plugin_api.py` | `GET /boards`、兼容接口 `/chat` 和 `PUT /file` 保存后的回写 |
 | `__init__.py` | 写作上下文与智能体写入完成钩子 |
 | `desktop/plugin.js` | 「白板」按钮 + 面板分支（搜 `boardsReady`） |

@@ -28,7 +28,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 
 def load_plugin():
-    spec = importlib.util.spec_from_file_location("ink_state_plugin", PLUGIN_DIR / "__init__.py")
+    spec = importlib.util.spec_from_file_location("hakowire_state_plugin", PLUGIN_DIR / "__init__.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -86,20 +86,20 @@ def main() -> int:
         (root / "novel").mkdir(parents=True, exist_ok=True)
         plugin._root = lambda: root
 
-        escape = json.loads(plugin.ink_workspace({"action": "read", "path": "../../etc/passwd"}))
+        escape = json.loads(plugin.hakowire_workspace({"action": "read", "path": "../../etc/passwd"}))
         checks.append(("path escape refused", "error" in escape, str(escape)[:80]))
 
-        written = json.loads(plugin.ink_workspace(
+        written = json.loads(plugin.hakowire_workspace(
             {"action": "write", "path": "测试书/正文/第001章.md", "content": "# 第一章\n雨夜。"}))
         checks.append(("write ok", written.get("ok") is True, str(written)[:80]))
 
-        read = json.loads(plugin.ink_workspace({"action": "read", "path": "测试书/正文/第001章.md"}))
+        read = json.loads(plugin.hakowire_workspace({"action": "read", "path": "测试书/正文/第001章.md"}))
         checks.append(("read roundtrip", read.get("content", "").startswith("# 第一章"), str(read)[:80]))
 
         agents = root / "novel" / "测试书" / "AGENTS.md"
         checks.append(("AGENTS.md auto", agents.is_file(), str(agents)))
 
-        tracked = json.loads(plugin.ink_workspace({
+        tracked = json.loads(plugin.hakowire_workspace({
             "action": "track", "book": "测试书", "chapter": 1,
             "kind": "foreshadow", "text": "第三格遗言", "plan": "第5章回收"}))
         checks.append(("track add", tracked.get("ok") is True and tracked.get("entry", {}).get("id") == "F1",
@@ -109,12 +109,12 @@ def main() -> int:
         checks.append(("continuity projection", ledger.is_file() and "未回收伏笔" in ledger.read_text(encoding="utf-8"),
                        str(ledger)))
 
-        closed = json.loads(plugin.ink_workspace({
+        closed = json.loads(plugin.hakowire_workspace({
             "action": "track", "book": "测试书", "chapter": 5,
             "kind": "foreshadow", "id": "F1", "status": "resolved"}))
         checks.append(("track resolve", closed.get("entry", {}).get("status") == "resolved", str(closed)[:120]))
 
-        summed = json.loads(plugin.ink_workspace({
+        summed = json.loads(plugin.hakowire_workspace({
             "action": "summary", "book": "测试书", "chapter": 1,
             "title": "第三夜", "text": "陈默听见第三格遗言。"}))
         recap = root / "novel" / "测试书" / "追踪" / "前情提要.md"
@@ -124,26 +124,26 @@ def main() -> int:
         # 老 AGENTS.md（无标记）应被追加约定而不是覆盖
         legacy = root / "novel" / "测试书" / "AGENTS.md"
         legacy.write_text("# 老约定\n用户自己写的\n", encoding="utf-8")
-        plugin.ink_workspace({"action": "list"})
+        plugin.hakowire_workspace({"action": "list"})
         checks.append(("列目录不改老书", legacy.read_text(encoding="utf-8") == "# 老约定\n用户自己写的\n", ""))
-        plugin.ink_workspace({"action": "write", "path": "测试书/大纲/总纲.md", "content": "大纲"})
+        plugin.hakowire_workspace({"action": "write", "path": "测试书/大纲/总纲.md", "content": "大纲"})
         text = legacy.read_text(encoding="utf-8")
         checks.append(("AGENTS.md 老书追加", plugin._state_module().files.AGENTS_MARKER in text and "用户自己写的" in text,
                        text[:80].replace("\n", " ")))
 
-        idea = json.loads(plugin.ink_workspace({
+        idea = json.loads(plugin.hakowire_workspace({
             "action": "idea", "book": "测试书", "text": "太平间第二具尸体有同样勒痕",
             "kind": "plot", "priority": 4}))
         ideas_md = root / "novel" / "测试书" / "追踪" / "灵感.md"
         checks.append(("idea add + 灵感.md", idea.get("ok") is True and ideas_md.is_file()
                        and "勒痕" in ideas_md.read_text(encoding="utf-8"), str(idea)[:100]))
 
-        plugin.ink_workspace({"action": "write", "path": "测试书/正文/第001章.md", "content": "# 第一章\n第二版。"})
+        plugin.hakowire_workspace({"action": "write", "path": "测试书/正文/第001章.md", "content": "# 第一章\n第二版。"})
         versions = list((root / "novel" / "测试书" / "正文" / ".versions").glob("*.md"))
         checks.append(("正文 version archive", len(versions) == 1, str([p.name for p in versions])))
 
         def call(action, **params):
-            return json.loads(plugin.ink_workspace({"action": action, "book": "测试书", **params}))
+            return json.loads(plugin.hakowire_workspace({"action": action, "book": "测试书", **params}))
 
         path = "正文/第001章.md"
         latest = call("read", path=path)

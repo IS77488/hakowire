@@ -1,4 +1,4 @@
-"""Unit tests for the dedicated-writer tool (ink_drafter.py + ink_draft)."""
+"""Unit tests for the dedicated-writer tool (hakowire_drafter.py + hakowire_draft)."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def _load(name: str, filename: str):
     return module
 
 
-def test_register_includes_ink_draft_matching_manifest():
+def test_register_includes_hakowire_draft_matching_manifest():
     plugin = _load("ink_plugin_draft_test", "__init__.py")
     yaml = pytest.importorskip("yaml")
     manifest = yaml.safe_load((PLUGIN_DIR / "plugin.yaml").read_text(encoding="utf-8"))
@@ -40,14 +40,14 @@ def test_register_includes_ink_draft_matching_manifest():
             pass
 
     plugin.register(FakeCtx())
-    assert "ink_draft" in tools
-    assert "ink_workspace" in tools
+    assert "hakowire_draft" in tools
+    assert "hakowire_workspace" in tools
     assert sorted(tools) == sorted(manifest["provides_tools"])
 
 
 def test_resolve_writer_target_from_config_and_env(tmp_path, monkeypatch):
     pytest.importorskip("yaml")
-    drafter = _load("ink_drafter_resolve_test", "ink_drafter.py")
+    drafter = _load("hakowire_drafter_resolve_test", "hakowire_drafter.py")
     (tmp_path / "config.yaml").write_text(
         """\
 providers:
@@ -88,14 +88,14 @@ providers:
 
 
 def test_strip_thinking_cleans_tags_and_outer_fence():
-    drafter = _load("ink_drafter_strip_test", "ink_drafter.py")
+    drafter = _load("hakowire_drafter_strip_test", "hakowire_drafter.py")
     raw = "<think>\n先想一下\n</think>\n```markdown\n# 第001章 夜间\n\n门开了。\n```"
     assert drafter.strip_thinking(raw) == "# 第001章 夜间\n\n门开了。"
     assert drafter.strip_thinking("  正文第一段。\r\n\r\n第二段。  ") == "正文第一段。\n\n第二段。"
 
 
 def test_build_draft_messages_bundles_context_and_revision_mode(tmp_path):
-    drafter = _load("ink_drafter_ctx_test", "ink_drafter.py")
+    drafter = _load("hakowire_drafter_ctx_test", "hakowire_drafter.py")
     book = tmp_path / "午夜典当"
     (book / "设定").mkdir(parents=True)
     (book / "追踪").mkdir(parents=True)
@@ -131,7 +131,7 @@ def test_build_draft_messages_bundles_context_and_revision_mode(tmp_path):
     assert "参数:revision_notes" in rev_used
 
 
-def test_ink_draft_tool_end_to_end_and_error_handling(tmp_path, monkeypatch):
+def test_hakowire_draft_tool_end_to_end_and_error_handling(tmp_path, monkeypatch):
     plugin = _load("ink_plugin_draft_e2e", "__init__.py")
     drafter = plugin._drafter_module()
     monkeypatch.setattr(plugin, "_root", lambda: tmp_path)
@@ -151,7 +151,7 @@ def test_ink_draft_tool_end_to_end_and_error_handling(tmp_path, monkeypatch):
         lambda target, messages, **kw: "# 第001章 钟声\n\n柜台上的怀表停在了深夜。",
     )
 
-    out = json.loads(plugin.ink_draft({"book": "测试书", "chapter": 1, "save_as_draft": True}))
+    out = json.loads(plugin.hakowire_draft({"book": "测试书", "chapter": 1, "save_as_draft": True}))
     assert out["ok"] is True
     assert out["provider"] == "localwriter"
     assert out["model"] == "mock-4b"
@@ -162,12 +162,12 @@ def test_ink_draft_tool_end_to_end_and_error_handling(tmp_path, monkeypatch):
     assert "主编审稿提示" in out["next_step"]
 
     # Tool must return JSON error string, never raise
-    bad = json.loads(plugin.ink_draft({"book": "不存在的书", "chapter": 1}))
+    bad = json.loads(plugin.hakowire_draft({"book": "不存在的书", "chapter": 1}))
     assert "error" in bad
 
 
 def test_writer_config_roundtrip_and_draft_priority(tmp_path, monkeypatch):
-    drafter = _load("ink_drafter_cfg_test", "ink_drafter.py")
+    drafter = _load("hakowire_drafter_cfg_test", "hakowire_drafter.py")
     root = tmp_path / "ws"
     book = root / "novel" / "长夜"
     (book / "大纲").mkdir(parents=True)

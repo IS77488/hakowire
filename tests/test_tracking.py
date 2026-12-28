@@ -36,7 +36,7 @@ def test_track_summary_idea_and_projection_refresh(desk, client, monkeypatch):
 
     monkeypatch.setattr(desk.files, "atomic_write", log)
     payload = client.get("/state", params=BOOK).json()
-    assert "已回收" in payload["continuity_md"] and "ink_workspace" in payload["continuity_md"]
+    assert "已回收" in payload["continuity_md"] and "hakowire_workspace" in payload["continuity_md"]
     assert "初见" in payload["recap_md"] and "门开了" in payload["recap_md"]
     assert payload["continuity_chars"] == len(payload["continuity_md"])
     assert len(list((desk.book / "追踪").glob("*.md"))) == 6
@@ -158,9 +158,9 @@ def test_session_cwd_routes_agent_and_board_progress(desk, client):
     for book in ("月港", "雪城"):
         desk.tool("write", path=f"{book}/追踪/上下文.md", content=f"{book}的设定")
     args = {"action": "write", "path": r"正文\第001章.md", "content": "灯塔 123，亮。"}
-    result = desk.plugin.ink_workspace(args, get_cwd=lambda: desk.book)
+    result = desk.plugin.hakowire_workspace(args, get_cwd=lambda: desk.book)
     assert json.loads(result)["path"] == PATH
-    desk.plugin._post_tool_call("ink_workspace", args, result, session_id="s", task_id="t")
+    desk.plugin._post_tool_call("hakowire_workspace", args, result, session_id="s", task_id="t")
     assert desk.plugin._pre_llm_call(session_id="other", user_message="下一章") is None
     context = desk.plugin._pre_llm_call(session_id="s", task_id="next")["context"]
     assert "月港的设定" in context and "雪城" not in context and "月港 路线设定" in context
@@ -171,7 +171,7 @@ def test_session_cwd_routes_agent_and_board_progress(desk, client):
     assert len(desk.state.boards.context(desk.api.whiteboards("月港"))) == 1400
 
     for failed in ({"ok": False}, {"ok": True, "changed": False}, {"ok": True, "workspace": "reference"}):
-        desk.plugin._post_tool_call("ink_workspace", {**args, "path": PATH}, failed, session_id="s")
+        desk.plugin._post_tool_call("hakowire_workspace", {**args, "path": PATH}, failed, session_id="s")
     notes = list((folder.parent / "inbox").glob("*.json"))
     assert len(notes) == 1
     note = json.loads(notes[0].read_text(encoding="utf-8"))
