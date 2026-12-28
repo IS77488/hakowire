@@ -162,3 +162,36 @@ def test_aux_models_returns_each_providers_model_list(tmp_path, monkeypatch):
     assert served and all("_key" not in item and "base_url" not in item for item in served)
     assert {item["id"] for item in served} == {"alpha", "beta"}
 
+
+def test_workspace_session_book_does_not_nest_new_book_path(tmp_path, monkeypatch):
+    plugin = _load_plugin()
+    monkeypatch.setattr(plugin, "_root", lambda: tmp_path)
+    old_book = tmp_path / "novel" / "旧书"
+    old_book.mkdir(parents=True)
+    get_cwd = lambda: old_book
+
+    # 相对书内路径（无书名前缀）仍自动落到当前会话书
+    r1 = json.loads(plugin.ink_workspace(
+        {"action": "write", "path": "正文/第001章.md", "content": "旧书第一章"},
+        get_cwd=get_cwd,
+    ))
+    assert r1.get("ok") is True and r1["path"] == "旧书/正文/第001章.md"
+    assert (old_book / "正文" / "第001章.md").is_file()
+
+    # 未创建的新书带明确书名/标准目录前缀时，不得嵌套进 旧书/
+    r2 = json.loads(plugin.ink_workspace(
+        {"action": "write", "path": "新书/大纲/总纲.md", "content": "新书总纲"},
+        get_cwd=get_cwd,
+    ))
+    assert r2.get("ok") is True and r2["path"] == "新书/大纲/总纲.md"
+    assert (tmp_path / "novel" / "新书" / "大纲" / "总纲.md").is_file()
+    assert not (old_book / "新书").exists()
+
+    # 显式传入旧书却给出新书路径时，明确报错而不是静默嵌套
+    r3 = json.loads(plugin.ink_workspace(
+        {"action": "write", "book": "旧书", "path": "另一新书/正文/第001章.md", "content": "错位"},
+        get_cwd=get_cwd,
+    ))
+    assert "error" in r3 and "与当前书目「旧书」不一致" in r3["error"]
+    assert not (old_book / "另一新书").exists()
+

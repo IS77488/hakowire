@@ -308,3 +308,46 @@ def test_whiteboard_note_dedupe_and_cooldown(desk, client):
     inbox_files[0].unlink()
     assert desk.state.boards.note(folder, "月港", "已写 第001章 · 8 字", dedupe_prefix="已写 第001章 ·", cooldown=300) is False
     assert list((folder.parent / "inbox").glob("*.json")) == []
+
+
+def test_track_update_open_item_in_place(desk):
+    desk.book.mkdir(parents=True, exist_ok=True)
+    added = desk.tool(
+        "track",
+        book="月港",
+        chapter=1,
+        kind="possession",
+        owner="沈长庚",
+        item="缺角铜怀表（停在 23:47）",
+        text="钟卫东押在柜台",
+    )
+    assert added["ok"] is True and added["action"] == "add"
+    item_id = added["entry"]["id"]
+
+    # 不带 status 但带新内容时，就地更新同一条记录，不生成 P2
+    updated = desk.tool(
+        "track",
+        book="月港",
+        chapter=2,
+        kind="possession",
+        id=item_id,
+        item="缺角铜怀表（停在 23:49）",
+        text="上弦后走到 23:49，表盖内夹着小照",
+    )
+    assert updated["ok"] is True and updated["action"] == "update"
+    assert updated["entry"]["id"] == item_id
+    assert updated["entry"]["updated_chapter"] == 2
+    data = desk.state.load_continuity(desk.book)
+    assert len(data["possessions"]) == 1
+    md = (desk.book / "追踪/连续性.md").read_text(encoding="utf-8")
+    assert "23:49" in md and "23:47" not in md
+
+    # 只传 id 不传 status 也不传更新字段时报错
+    assert "error" in desk.tool("track", book="月港", chapter=2, kind="possession", id=item_id)
+
+    # 收束后拒绝再次修改
+    closed = desk.tool("track", book="月港", chapter=3, kind="possession", id=item_id, status="lost")
+    assert closed["ok"] is True and closed["action"] == "status"
+    assert "error" in desk.tool(
+        "track", book="月港", chapter=3, kind="possession", id=item_id, item="已丢失又改"
+    )

@@ -57,7 +57,7 @@ WORKSPACE_TOOL = {
             "note": {"type": "string", "description": "Optional note for idea"},
             "chapter": {"type": "integer", "description": "Chapter number for 'track'/'summary'"},
             "text": {"type": "string", "description": "Ledger entry text ('track') or chapter summary ('summary')"},
-            "id": {"type": "string", "description": "Existing ledger id (e.g. 'F3') when closing it"},
+            "id": {"type": "string", "description": "Existing ledger id (e.g. 'F3' or 'P1') when closing it with status, or pass id with text/owner/item/plan (without status) to update an open entry in place"},
             "status": {"type": "string",
                        "description": "For 'track' with an id: resolved|dropped (foreshadow), lost (possession), fulfilled|broken (promise); idea: used|dropped"},
             "owner": {"type": "string", "description": "possession owner"},
@@ -69,6 +69,38 @@ WORKSPACE_TOOL = {
             "placed_chapter": {"type": "integer", "description": "Chapter this idea is meant for (action='idea')"},
         },
         "required": ["action"],
+    },
+}
+
+DRAFT_TOOL = {
+    "name": "ink_draft",
+    "description": (
+        "Delegate pure fiction prose drafting or revision to a dedicated writer provider (default: 'localwriter') "
+        "without passing any tool schemas to the writer. Automatically bundles the book's hard constraints (⚠), "
+        "连续性.md, 前情提要.md, 文风.md, and chapter outline (if present). "
+        "Use this in a Chief-Editor + Dedicated-Writer workflow: YOU remain the Chief Editor responsible for "
+        "reviewing the returned draft (constraints, continuity, voice, AI patterns), editing/polishing it "
+        "(or calling ink_draft again with revision_notes), saving the final chapter via ink_workspace(action='write'), "
+        "and recording state via track/summary."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "book": {"type": "string", "description": "Book folder name under novel/ workspace."},
+            "chapter": {"type": "integer", "description": "Chapter number (e.g. 1). Used to auto-load outline/draft."},
+            "title": {"type": "string", "description": "Optional chapter title."},
+            "outline": {"type": "string", "description": "Chapter outline / scene beats / conflict requirements. Auto-loads 大纲/第NNN章细纲.md when omitted."},
+            "style": {"type": "string", "description": "Optional extra style or voice directive from the Chief Editor."},
+            "target_chars": {"type": "integer", "description": "Target Chinese character count (default 2200)."},
+            "provider": {"type": "string", "description": "Writer provider id in config.yaml (default 'localwriter')."},
+            "model": {"type": "string", "description": "Optional model name override for the writer provider."},
+            "temperature": {"type": "number", "description": "Sampling temperature 0.1-1.3 (default 0.8)."},
+            "max_tokens": {"type": "integer", "description": "Max output tokens 256-8192 (default 4096)."},
+            "revision_notes": {"type": "string", "description": "Chief Editor review notes for a rewrite pass. Omit for initial drafting."},
+            "current_draft": {"type": "string", "description": "Draft text to revise. When revision_notes is set and omitted, auto-loads 正文/第NNN章.md."},
+            "save_as_draft": {"type": "boolean", "description": "When true, also save raw writer output under 草稿/ without touching 正文/."},
+        },
+        "required": ["book"],
     },
 }
 
@@ -212,6 +244,37 @@ def _state_module():
     return module
 
 
+def _drafter_module():
+    """按文件路径加载同级 ink_drafter.py。"""
+    import importlib.util
+
+    path = (Path(__file__).resolve().parent / "ink_drafter.py").resolve()
+    cached = sys.modules.get("ink_drafter")
+    if cached is not None:
+        cached_file = getattr(cached, "__file__", None)
+        if cached_file and Path(cached_file).resolve() == path:
+            return cached
+    spec = importlib.util.spec_from_file_location("ink_drafter", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["ink_drafter"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def ink_draft(args: dict, *, get_cwd=None, **kwargs) -> str:
+    """专职写手起草/返工工具处理器。所有结果（含错误）返回 JSON 字符串。"""
+    try:
+        base = _base("novel")
+        active = _session_book(get_cwd)
+        if active and not args.get("book"):
+            args = {**args, "book": active}
+        folder = _book_from_args(base, args)
+        drafter = _drafter_module()
+        return json.dumps(drafter.draft_chapter(folder, args), ensure_ascii=False)
+    except Exception as exc:  # noqa: BLE001 — a tool must never raise
+        return json.dumps({"error": f"{type(exc).__name__}: {exc}"}, ensure_ascii=False)
+
+
 def _book_from_args(base: Path, args: dict) -> Path:
     book = str(args.get("book") or "").strip()
     if not book:
@@ -224,6 +287,19 @@ def _book_from_args(base: Path, args: dict) -> Path:
     if not folder.is_dir():
         raise ValueError(f"no such book: {book}")
     return folder
+
+
+_BOOK_TOP_DIRS = frozenset({"大纲", "正文", "设定", "追踪", "草稿", "参考", "素材", "对标"})
+
+
+def _has_book_prefix(base: Path, rel: str) -> bool:
+    """判断相对路径是否已显式携带书名前缀（兼容已有书目与尚未创建的新书）。"""
+    parts = [p for p in rel.split("/") if p]
+    if len(parts) >= 2 and (base / parts[0]).is_dir():
+        return True
+    if len(parts) >= 3 and parts[0] not in _BOOK_TOP_DIRS and parts[1] in _BOOK_TOP_DIRS:
+        return True
+    return False
 
 
 def _session_book(get_cwd) -> str:
@@ -251,8 +327,11 @@ def ink_workspace(args: dict, *, get_cwd=None, **kwargs) -> str:
         state = _state_module()
         files = state.files
         active = _session_book(get_cwd) if workspace == "novel" else ""
-        if active and action != "list" and not args.get("book"):
-            args = {**args, "book": active}
+        explicit_book = str(args.get("book") or "").strip()
+        raw_rel = str(args.get("path") or "").strip().replace("\\", "/").lstrip("/")
+        if active and action != "list" and not explicit_book:
+            if action not in ("read", "write") or workspace != "novel" or not _has_book_prefix(base, raw_rel):
+                args = {**args, "book": active}
         if action in ("search", "replace"):
             return _search_or_replace(base, action, args)
 
@@ -276,7 +355,7 @@ def ink_workspace(args: dict, *, get_cwd=None, **kwargs) -> str:
             book = files.book_name(args["book"])
             head, sep, _ = rel.partition("/")
             if head != book:
-                if sep and (base / head).is_dir():
+                if sep and _has_book_prefix(base, rel):
                     raise ValueError(f"路径属于其他书目「{head}」，与当前书目「{book}」不一致")
                 rel = f"{book}/{rel}"
         target = _safe(base, rel)
@@ -438,6 +517,13 @@ def _pre_llm_call(session_id: str = "", user_message: str = "", task_id: str = "
         return None
     book = _novel_root() / book_name
     parts = [f"[ink 写作台] 当前书：{book_name}。用 ink_workspace 读写，路径以「{book_name}/」开头。"]
+    try:
+        wcfg = _drafter_module().load_writer_config(_root())
+        if wcfg.get("provider"):
+            label = f"{wcfg['provider']}/{wcfg['model']}" if wcfg.get("model") else wcfg["provider"]
+            parts.append(f"当前写手副模型：{label}（调用 ink_draft 不传 provider/model 即默认使用）")
+    except Exception:
+        logger.debug("ink: writer config unavailable", exc_info=True)
     if pending:
         parts.append(f"上一轮改动了 {pending}，请核对连续性账本和章节摘要。")
     if pending or _TRACKING_TRIGGER.search(str(user_message or "")):
@@ -498,7 +584,9 @@ def register(ctx):
     get_cwd = getattr(ctx, "session_cwd", None)
     ctx.register_tool(name="ink_workspace", toolset="ink_state", schema=WORKSPACE_TOOL,
                       handler=partial(ink_workspace, get_cwd=get_cwd))
+    ctx.register_tool(name="ink_draft", toolset="ink_state", schema=DRAFT_TOOL,
+                      handler=partial(ink_draft, get_cwd=get_cwd))
     ctx.register_hook("pre_llm_call", partial(_pre_llm_call, get_cwd=get_cwd))
     ctx.register_hook("post_tool_call", _post_tool_call)
     ctx.register_command("story", _command_handler("novel"), description="打开小说工作区并加载 Ink 写作技能", args_hint="<要做什么>")
-    logger.info("ink: %d bundled skills, 1 tool, 1 command", skills)
+    logger.info("ink: %d bundled skills, 2 tools, 1 command", skills)

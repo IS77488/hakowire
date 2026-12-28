@@ -190,6 +190,44 @@ def set_status(data: dict[str, Any], kind: str, item_id: str, status: str, chapt
     raise ValueError(f"no such {kind}: {item_id}")
 
 
+def update_item(data: dict[str, Any], kind: str, item_id: str, chapter: int,
+                text: str = "", **extra: Any) -> dict[str, Any]:
+    """就地更新未收束的账本条目（避免同一持有物/伏笔/承诺反复新增 P1/P2/P3）。"""
+    key = {
+        "foreshadow": "foreshadows",
+        "possession": "possessions",
+        "promise": "promises",
+    }.get(kind)
+    if key is None:
+        raise ValueError(f"{kind} cannot be updated by id" if kind == "fact" else f"unknown kind {kind!r}")
+    closed_states = {
+        "foreshadow": FORESHADOW_STATUS[1:],
+        "possession": POSSESSION_STATUS[1:],
+        "promise": PROMISE_STATUS[1:],
+    }.get(kind, ())
+    for row in data.get(key, []):
+        if str(row.get("id")) == item_id:
+            if chapter < _chapter_no(row.get("chapter")):
+                raise ValueError("更新章节不能早于创建章节")
+            if row.get("status") in closed_states:
+                raise ValueError(f"{item_id} 已收束，不能修改")
+            updates: dict[str, str] = {}
+            clean_text = (text or "").strip()
+            if clean_text:
+                updates["text"] = clean_text
+            for field in ("owner", "item", "maker", "to", "plan"):
+                value = str(extra.get(field) or "").strip()
+                if value:
+                    updates[field] = value
+            if not updates:
+                raise ValueError("更新条目需要提供 text 或其他字段")
+            row.update(updates)
+            row["updated_chapter"] = chapter
+            row["updated"] = time.strftime("%Y-%m-%d %H:%M")
+            return row
+    raise ValueError(f"no such {kind}: {item_id}")
+
+
 def upsert_summary(data: dict[str, Any], chapter: int, title: str, text: str) -> dict[str, Any]:
     rows: list[dict[str, Any]] = data.setdefault("chapters", [])
     text = (text or "").strip()
@@ -762,8 +800,15 @@ def record(book: Path, action: str, args: dict) -> dict[str, Any]:
     kind = str(args.get("kind") or "").strip()
     if action in ("track", "summary") and chapter <= 0:
         raise ValueError("chapter must be a positive integer")
-    if action != "summary" and bool(item_id) != bool(status):
+    extra_fields = {key: args.get(key) for key in ("owner", "item", "maker", "to", "plan")}
+    has_update_payload = bool(text.strip()) or any(str(v or "").strip() for v in extra_fields.values())
+    if action == "idea" and bool(item_id) != bool(status):
         raise ValueError("更新状态需要同时提供 id 和 status")
+    if action == "track":
+        if status and not item_id:
+            raise ValueError("更新状态需要同时提供 id 和 status")
+        if item_id and not status and not has_update_payload:
+            raise ValueError("更新状态需要同时提供 id 和 status，或提供待更新的内容字段")
 
     def change(data):
         if action == "summary":
@@ -773,11 +818,11 @@ def record(book: Path, action: str, args: dict) -> dict[str, Any]:
                 return set_idea_status(data, item_id, status, chapter)
             return add_idea(data, text, kind or "scene", int(args.get("priority") or 3),
                             int(args.get("placed_chapter") or 0), str(args.get("note") or ""))
-        if item_id:
+        if item_id and status:
             return set_status(data, kind, item_id, status, chapter)
-        return add_item(data, kind, text, chapter, **{
-            key: args.get(key) for key in ("owner", "item", "maker", "to", "plan")
-        })
+        if item_id:
+            return update_item(data, kind, item_id, chapter, text, **extra_fields)
+        return add_item(data, kind, text, chapter, **extra_fields)
 
     key = {"track": CONTINUITY_JSON, "summary": SUMMARIES_JSON, "idea": IDEAS_JSON}[action]
     entry, sizes, _, _ = _update(book, key, change)
@@ -785,7 +830,7 @@ def record(book: Path, action: str, args: dict) -> dict[str, Any]:
         return {"ok": True, "idea": entry}
     out = {"ok": True, "book": book.name, "entry": entry, **sizes}
     if action == "track":
-        out["action"] = "status" if item_id else "add"
+        out["action"] = "status" if (item_id and status) else ("update" if item_id else "add")
     return out
 
 

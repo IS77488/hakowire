@@ -1,3 +1,7 @@
+const IMPORT_DIRS = ['正文', '大纲', '设定', '参考', '草稿']
+const MAX_IMPORT_BYTES = 2 * 1024 * 1024
+const MAX_CHAT_ATTACH_BYTES = 200 * 1024
+
 function Workbench() {
   const workbench = 'story'
   const [files, setFiles] = useState([])
@@ -51,6 +55,10 @@ function Workbench() {
     try { return localStorage.getItem('ink.audit.model') || '' } catch (err) { return '' }
   })
   const [auxModels, setAuxModels] = useState([])
+  const [writerModel, setWriterModel] = useState({ provider: '', model: '' })
+  const [writerOpen, setWriterOpen] = useState(false)
+  const [writerQuery, setWriterQuery] = useState('')
+  const [writerBusy, setWriterBusy] = useState(false)
   // 「白板」是可选的扩展：只有装了 Whiteboard 插件、且板子数据可见时才出现这个按钮。
   const [boardsReady, setBoardsReady] = useState(false)
   useEffect(() => {
@@ -74,6 +82,52 @@ function Workbench() {
     })()
     return () => { alive = false }
   }, [])
+
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      try {
+        const data = await api('/writer-model')
+        if (alive && data && typeof data === 'object') {
+          setWriterModel({ provider: String(data.provider || ''), model: String(data.model || '') })
+        }
+      } catch (err) { /* 老后端无此路由时保持默认 */ }
+    })()
+    return () => { alive = false }
+  }, [])
+
+  const writerChoices = useMemo(() => {
+    const flat = []
+    for (const provider of auxModels || []) {
+      for (const model of modelsFor(auxModels, provider.id)) {
+        flat.push({ provider: provider.id, providerName: provider.label || provider.id, model })
+      }
+    }
+    return flat
+  }, [auxModels])
+
+  const pickWriterModel = useCallback(async (provider, model) => {
+    if (writerBusy) return
+    setWriterBusy(true)
+    try {
+      const data = await api('/writer-model', {
+        method: 'PUT',
+        body: { provider: provider || '', model: model || '' }
+      })
+      const savedProvider = String(data?.provider || '')
+      const savedModel = String(data?.model || '')
+      setWriterModel({ provider: savedProvider, model: savedModel })
+      setWriterOpen(false)
+      setError(null)
+      setNotice(savedProvider
+        ? '写手副模型已切换为：' + savedProvider + (savedModel ? ' / ' + savedModel : '')
+        : '写手副模型已恢复默认（localwriter）')
+    } catch (err) {
+      setError('切换写手副模型失败：' + errorMessage(err))
+    } finally {
+      setWriterBusy(false)
+    }
+  }, [writerBusy])
 
   const pickAuditModel = useCallback(value => {
     setAuditModel(value)
@@ -145,6 +199,12 @@ function Workbench() {
   const [skillQuery, setSkillQuery] = useState('')
   const [newChapterOpen, setNewChapterOpen] = useState(false)
   const [chapterTitle, setChapterTitle] = useState('')
+  const [importOpen, setImportOpen] = useState(false)
+  const [importDir, setImportDir] = useState('正文')
+  const [importing, setImporting] = useState(false)
+  const [chatDrag, setChatDrag] = useState(false)
+  const projectFileInputRef = useRef(null)
+  const chatFileInputRef = useRef(null)
   const [deleting, setDeleting] = useState(false)
   const [newBookOpen, setNewBookOpen] = useState(false)
   const [newBookName, setNewBookName] = useState('')
@@ -173,6 +233,7 @@ function Workbench() {
     restoredRef.current = ''
     setNewChapterOpen(false)
     setChapterTitle('')
+    setImportOpen(false)
     setIdeaDraft('')
     setQuery('')
     setError(null)
@@ -318,6 +379,81 @@ function Workbench() {
       setBusy(false)
     }
   }, [workspace, book, chapterTitle, busy, saving, open, reload])
+
+  const openBookFolder = useCallback(async () => {
+    if (!book || busy) return
+    try {
+      const res = await api('/open-folder', { method: 'POST', body: { ws: workspace, book, subdir: '正文' } })
+      setError(null)
+      setNotice('已打开文件夹：' + (res?.path || book))
+    } catch (err) {
+      setError('打开文件夹失败：' + errorMessage(err))
+    }
+  }, [book, workspace, busy])
+
+  const importLocalFiles = useCallback(async fileList => {
+    if (!book || !fileList || !fileList.length || importing) return
+    const items = Array.from(fileList)
+    setImporting(true)
+    setError(null)
+    const importedPaths = []
+    const skipped = []
+    const unsupported = []
+    const tooLarge = []
+    const failed = []
+    try {
+      for (const file of items) {
+        const cleanName = sanitizeImportName(file.name)
+        if (!cleanName) {
+          unsupported.push(file.name)
+          continue
+        }
+        if ((file.size || 0) > MAX_IMPORT_BYTES) {
+          tooLarge.push(file.name)
+          continue
+        }
+        let text
+        try {
+          text = await file.text()
+        } catch (err) {
+          failed.push(file.name + '（读取失败）')
+          continue
+        }
+        const targetPath = book + '/' + importDir + '/' + cleanName
+        try {
+          const res = await api('/file', {
+            method: 'PUT',
+            body: { ws: workspace, path: targetPath, expected_revision: '', content: text }
+          })
+          importedPaths.push(res?.path || targetPath)
+        } catch (err) {
+          const fb = importFeedback(err)
+          if (fb.notice && !fb.error) {
+            skipped.push(cleanName)
+          } else {
+            failed.push(cleanName + '（' + (errorMessage(err) || '写入失败') + '）')
+          }
+        }
+      }
+      if (importedPaths.length > 0) {
+        await reload()
+        if (importedPaths.length === 1) await open(importedPaths[0])
+      }
+      const notes = []
+      if (importedPaths.length) notes.push('已导入 ' + importedPaths.length + ' 个文件')
+      if (skipped.length) notes.push(skipped.length + ' 个同名已跳过（保留原文件）')
+      if (notes.length) setNotice(notes.join('，'))
+      const errs = []
+      if (unsupported.length) errs.push('仅支持 .md / .txt：' + unsupported.join('、'))
+      if (tooLarge.length) errs.push('超过 2 MiB：' + tooLarge.join('、'))
+      if (failed.length) errs.push('失败：' + failed.join('；'))
+      if (errs.length) setError('导入提示：' + errs.join('；'))
+      else setImportOpen(false)
+    } finally {
+      setImporting(false)
+      if (projectFileInputRef.current) projectFileInputRef.current.value = ''
+    }
+  }, [book, workspace, importDir, importing, reload, open])
 
   const restoredRef = useRef('')
   useEffect(() => {
@@ -468,6 +604,44 @@ function Workbench() {
     chatDrafts.current.set(sessionKey, text)
     setDraft(text)
   }, [sessionKey])
+
+  const attachLocalFilesToChat = useCallback(async fileList => {
+    if (!fileList || !fileList.length) return
+    const items = Array.from(fileList)
+    const okItems = []
+    const unsupported = []
+    const tooLarge = []
+    const failed = []
+    for (const file of items) {
+      const cleanName = sanitizeImportName(file.name)
+      if (!cleanName) {
+        unsupported.push(file.name)
+        continue
+      }
+      if ((file.size || 0) > MAX_CHAT_ATTACH_BYTES) {
+        tooLarge.push(file.name)
+        continue
+      }
+      try {
+        const text = await file.text()
+        okItems.push({ name: file.name || cleanName, text })
+      } catch (err) {
+        failed.push(file.name)
+      }
+    }
+    if (okItems.length > 0) {
+      const block = formatChatAttachments(okItems)
+      const nextDraft = draft.trim() ? draft.replace(/\s+$/, '') + '\n\n' + block : block
+      editChat(nextDraft)
+      setNotice('已附加 ' + okItems.length + ' 个文件到输入框')
+    }
+    const errs = []
+    if (unsupported.length) errs.push('仅支持 .md / .txt：' + unsupported.join('、'))
+    if (tooLarge.length) errs.push('文件超过 200 KB，建议用左侧「导入文件」加入项目或去「素材库」拆解：' + tooLarge.join('、'))
+    if (failed.length) errs.push('读取失败：' + failed.join('、'))
+    if (errs.length) setError(errs.join('；'))
+    if (chatFileInputRef.current) chatFileInputRef.current.value = ''
+  }, [draft, editChat])
 
   useEffect(() => {
     const id = ++sessionEpoch.current
@@ -1225,6 +1399,16 @@ function Workbench() {
                     book
                       ? jsx('button', {
                           type: 'button',
+                          disabled: busy,
+                          title: '打开成稿文件夹（无正文目录时打开本书目录）',
+                          'aria-label': '打开成稿文件夹',
+                          onClick: () => void openBookFolder(),
+                          children: inkIcon('folder')
+                        })
+                      : null,
+                    book
+                      ? jsx('button', {
+                          type: 'button',
                           className: 'ink-danger',
                           disabled: busy || saving,
                           title: '删除这本书（连同目录下所有文件）',
@@ -1279,10 +1463,21 @@ function Workbench() {
             project && book ? jsxs('div', {
               className: 'ink-new-chapter',
               children: [
-                jsxs('button', {
-                  type: 'button', disabled: busy || saving, 'aria-expanded': newChapterOpen,
-                  onClick: () => { setNewBookOpen(false); setNewChapterOpen(value => !value) },
-                  children: [inkIcon('add', 14), newChapterOpen ? '收起' : '新建章节']
+                jsxs('div', {
+                  className: 'ink-chapter-actions',
+                  children: [
+                    jsxs('button', {
+                      type: 'button', disabled: busy || saving, 'aria-expanded': newChapterOpen,
+                      onClick: () => { setNewBookOpen(false); setImportOpen(false); setNewChapterOpen(value => !value) },
+                      children: [inkIcon('add', 14), newChapterOpen ? '收起' : '新建章节']
+                    }),
+                    jsxs('button', {
+                      type: 'button', disabled: busy || saving || importing, 'aria-expanded': importOpen,
+                      title: '导入本地 .md / .txt 文件到当前书',
+                      onClick: () => { setNewBookOpen(false); setNewChapterOpen(false); setImportOpen(value => !value) },
+                      children: [inkIcon('upload', 14), importing ? '导入中…' : '导入文件']
+                    })
+                  ]
                 }),
                 newChapterOpen ? jsxs('div', {
                   className: 'ink-newbook',
@@ -1298,6 +1493,32 @@ function Workbench() {
                       }
                     }),
                     jsx('button', { type: 'button', disabled: busy || saving, onClick: () => void createChapter(), children: '创建' })
+                  ]
+                }) : null,
+                importOpen ? jsxs('div', {
+                  className: 'ink-import-box',
+                  children: [
+                    jsx('select', {
+                      'aria-label': '导入目标目录',
+                      value: importDir,
+                      disabled: importing,
+                      onChange: event => setImportDir(event.target.value),
+                      children: IMPORT_DIRS.map(dir => jsx('option', { value: dir, children: dir + '/' }, dir))
+                    }),
+                    jsx('input', {
+                      ref: projectFileInputRef,
+                      type: 'file',
+                      accept: '.md,.txt,.markdown,text/plain,text/markdown',
+                      multiple: true,
+                      style: { display: 'none' },
+                      onChange: event => void importLocalFiles(event.target.files)
+                    }),
+                    jsx('button', {
+                      type: 'button',
+                      disabled: importing || busy || saving,
+                      onClick: () => projectFileInputRef.current?.click(),
+                      children: importing ? '导入中…' : '选择文件…'
+                    })
                   ]
                 }) : null
               ]
@@ -1524,7 +1745,7 @@ function Workbench() {
                       title: '切换这本书会话用的模型（/model，会话级）',
                       disabled: !sessionId || modelBusy || modelChoices.length === 0,
                       'aria-expanded': modelOpen,
-                      onClick: () => { setModelQuery(''); setModelOpen(open => !open) },
+                      onClick: () => { setWriterOpen(false); setSkillOpen(false); setModelQuery(''); setModelOpen(open => !open) },
                       children: (modelRoute ? modelRoute.model : '模型…') + (modelOpen ? ' ▴' : ' ▾')
                     }),
                     modelOpen
@@ -1613,6 +1834,93 @@ function Workbench() {
                   ]
                 }),
                 jsxs('div', {
+                  className: 'ink-model-combo ink-writer-combo',
+                  children: [
+                    jsx('button', {
+                      type: 'button',
+                      className: 'ink-model-picker ink-writer-picker',
+                      title: '切换正文写手副模型（ink_draft 默认使用）',
+                      'aria-label': '选择写手副模型',
+                      disabled: writerBusy,
+                      'aria-expanded': writerOpen,
+                      onClick: () => { setModelOpen(false); setSkillOpen(false); setWriterQuery(''); setWriterOpen(open => !open) },
+                      children: (writerModel.provider ? ('写手:' + (writerModel.model || writerModel.provider)) : '写手:默认') + (writerOpen ? ' ▴' : ' ▾')
+                    }),
+                    writerOpen
+                      ? jsxs('div', {
+                          className: 'ink-model-pop',
+                          children: [
+                            jsx('input', {
+                              className: 'ink-model-search',
+                              autoFocus: true,
+                              value: writerQuery,
+                              placeholder: '搜索写手副模型 / 供应商…',
+                              onChange: event => setWriterQuery(event.target.value),
+                              onKeyDown: event => { if (event.key === 'Escape') setWriterOpen(false) }
+                            }),
+                            jsx('div', {
+                              className: 'ink-model-list',
+                              children: (() => {
+                                const q = writerQuery.trim().toLowerCase()
+                                const hits = writerChoices.filter(choice => !q
+                                  || choice.model.toLowerCase().includes(q)
+                                  || choice.provider.toLowerCase().includes(q)
+                                  || choice.providerName.toLowerCase().includes(q))
+                                const rows = [
+                                  jsx('div', {
+                                    className: 'ink-model-row',
+                                    'data-on': !writerModel.provider ? 'true' : undefined,
+                                    children: jsxs('button', {
+                                      type: 'button',
+                                      className: 'ink-model-pick',
+                                      title: '恢复默认专职写手（localwriter）',
+                                      onClick: () => void pickWriterModel('', ''),
+                                      children: [
+                                        jsx('span', { children: '默认（localwriter）' }),
+                                        jsx('small', { children: '随 config.yaml' })
+                                      ]
+                                    })
+                                  }, '__default__')
+                                ]
+                                if (writerChoices.length === 0) {
+                                  rows.push(jsx('div', {
+                                    className: 'ink-model-empty',
+                                    children: '没有可直连的写手模型（请在 config.yaml 配置 providers）'
+                                  }, '__empty__'))
+                                } else if (hits.length === 0) {
+                                  rows.push(jsx('div', {
+                                    className: 'ink-model-empty',
+                                    children: '没有匹配的写手模型'
+                                  }, '__nomatch__'))
+                                } else {
+                                  for (const choice of hits.slice(0, 200)) {
+                                    const key = choice.provider + '|' + choice.model
+                                    const active = writerModel.provider === choice.provider && writerModel.model === choice.model
+                                    rows.push(jsx('div', {
+                                      className: 'ink-model-row',
+                                      'data-on': active ? 'true' : undefined,
+                                      children: jsxs('button', {
+                                        type: 'button',
+                                        className: 'ink-model-pick',
+                                        title: choice.providerName + ' / ' + choice.model,
+                                        onClick: () => void pickWriterModel(choice.provider, choice.model),
+                                        children: [
+                                          jsx('span', { children: choice.model }),
+                                          jsx('small', { children: choice.providerName })
+                                        ]
+                                      })
+                                    }, key))
+                                  }
+                                }
+                                return rows
+                              })()
+                            })
+                          ]
+                        })
+                      : null
+                  ]
+                }),
+                jsxs('div', {
                   className: 'ink-skill-combo',
                   children: [
                     jsx('button', {
@@ -1620,7 +1928,7 @@ function Workbench() {
                       className: 'ink-skill-picker',
                       title: '让 Hermes 加载所选的 ink 写作技能',
                       'aria-expanded': skillOpen,
-                      onClick: () => { setSkillQuery(''); setSkillOpen(open => !open) },
+                      onClick: () => { setModelOpen(false); setWriterOpen(false); setSkillQuery(''); setSkillOpen(open => !open) },
                       children: (skillOpen ? '技能 ▴' : '技能 ▾')
                     }),
                     skillOpen
@@ -1682,10 +1990,21 @@ function Workbench() {
             jsx(ChatLog, { messages, sending, streamText, waited, chatRef }),
             jsxs('div', {
               className: 'ink-chat-form',
+              'data-drag': chatDrag ? 'true' : undefined,
+              onDragOver: event => {
+                event.preventDefault()
+                if (!chatDrag) setChatDrag(true)
+              },
+              onDragLeave: () => setChatDrag(false),
+              onDrop: event => {
+                event.preventDefault()
+                setChatDrag(false)
+                void attachLocalFilesToChat(event.dataTransfer?.files)
+              },
               children: [
                 jsx('textarea', {
                   value: draft,
-                  placeholder: '向 Hermes 提问（Ctrl+Enter 发送）',
+                  placeholder: '向 Hermes 提问（Ctrl+Enter 发送，可拖入 .md/.txt）',
                   onChange: event => editChat(event.target.value),
                   onKeyDown: event => {
                     if (event.key === 'Enter' && !event.nativeEvent?.isComposing && (event.ctrlKey || event.metaKey)) {
@@ -1694,11 +2013,33 @@ function Workbench() {
                     }
                   }
                 }),
-                jsx('button', {
-                  type: 'button',
-                  disabled: sending || !draft.trim() || !sessionId,
-                  onClick: () => void send(),
-                  children: sending ? '…' : '发送'
+                jsxs('div', {
+                  className: 'ink-chat-actions',
+                  children: [
+                    jsx('input', {
+                      ref: chatFileInputRef,
+                      type: 'file',
+                      accept: '.md,.txt,.markdown,text/plain,text/markdown',
+                      multiple: true,
+                      style: { display: 'none' },
+                      onChange: event => void attachLocalFilesToChat(event.target.files)
+                    }),
+                    jsx('button', {
+                      type: 'button',
+                      className: 'ink-chat-attach',
+                      title: '附加本地 .md / .txt 到输入框',
+                      'aria-label': '附加文件',
+                      disabled: sending,
+                      onClick: () => chatFileInputRef.current?.click(),
+                      children: inkIcon('paperclip', 15)
+                    }),
+                    jsx('button', {
+                      type: 'button',
+                      disabled: sending || !draft.trim() || !sessionId,
+                      onClick: () => void send(),
+                      children: sending ? '…' : '发送'
+                    })
+                  ]
                 })
               ]
             })

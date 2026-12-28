@@ -677,3 +677,266 @@ test('Workbench 会话建连遇到网关未连接时自动重试并在恢复后�
   }
   assert.equal(rerender, true)
 })
+
+test('sanitizeImportName 清理非法字符、默认补 .md，并拒绝不支持的扩展名', () => {
+  const { sanitizeImportName } = loadDesktop()
+  assert.equal(sanitizeImportName('第001章.md'), '第001章.md')
+  assert.equal(sanitizeImportName('C:\\docs\\草稿:测试?.txt'), '草稿_测试_.txt')
+  assert.equal(sanitizeImportName('/tmp/notes.MARKDOWN'), 'notes.MARKDOWN')
+  assert.equal(sanitizeImportName('大纲'), '大纲.md')
+  assert.equal(sanitizeImportName('..隐藏草稿'), '隐藏草稿.md')
+  assert.equal(sanitizeImportName(''), '')
+  assert.equal(sanitizeImportName('evil.exe'), '')
+  assert.equal(sanitizeImportName('cover.png'), '')
+})
+
+test('formatChatAttachments 正确格式化单文件与多文件附件块', () => {
+  const { formatChatAttachments } = loadDesktop()
+  assert.equal(formatChatAttachments([]), '')
+  assert.equal(
+    formatChatAttachments([{ name: '提示词.md', text: '第一行\r\n第二行\r\n' }]),
+    '[附件：提示词.md]\n第一行\n第二行'
+  )
+  assert.equal(
+    formatChatAttachments([
+      { name: 'a.md', text: '甲' },
+      { name: 'b.txt', text: '乙\n' }
+    ]),
+    '[附件：a.md]\n甲\n\n[附件：b.txt]\n乙'
+  )
+})
+
+test('Workbench 提供打开成稿文件夹、导入文件与附加文件入口，并调用 POST /open-folder', async () => {
+  const jsx = (type, props) => ({ type, props: props || {} })
+  const noop = () => {}
+  const findNodes = (node, pred, out = []) => {
+    if (!node || typeof node !== 'object') return out
+    if (Array.isArray(node)) {
+      for (const item of node) findNodes(item, pred, out)
+      return out
+    }
+    if (pred(node)) out.push(node)
+    if (node.props && node.props.children) findNodes(node.props.children, pred, out)
+    return out
+  }
+
+  const restCalls = []
+  const slots = []
+  const effectDeps = []
+  const cleanups = []
+  const pendingEffects = []
+  let idx = 0
+  let effectIdx = 0
+  const events = { addEventListener: noop, removeEventListener: noop }
+  const host = {
+    async rest(path, opts = {}) {
+      restCalls.push({ path, method: opts.method || 'GET', body: opts.body })
+      if (path.startsWith('/tree')) return { entries: [{ name: '月港', path: '月港', dir: true, children: [{ name: '正文', path: '月港/正文', dir: true, children: [{ name: '第001章.md', path: '月港/正文/第001章.md', size: 120 }] }] }] }
+      if (path.startsWith('/open-folder')) return { ok: true, book: '月港', subdir: '正文', path: 'D:\\ink\\novel\\月港\\正文' }
+      return {}
+    },
+    async request(method) {
+      if (method === 'session.create') return { session_id: 's1', stored_session_id: 'st1' }
+      if (method === 'session.history') return { messages: [] }
+      return {}
+    },
+    onEvent: () => noop,
+    navigate: noop
+  }
+  const desk = loadDesktop({
+    jsx,
+    jsxs: jsx,
+    host,
+    window: { ...events, confirm: () => true },
+    document: { ...events, getElementById: () => null, createElement: () => ({ id: '', textContent: '' }), head: { appendChild: noop } },
+    localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+    setTimeout: () => ({}),
+    clearTimeout: noop,
+    useState(init) {
+      const i = idx++
+      if (!(i in slots)) slots[i] = typeof init === 'function' ? init() : init
+      const setState = val => { slots[i] = typeof val === 'function' ? val(slots[i]) : val }
+      return [slots[i], setState]
+    },
+    useRef(init) {
+      const i = idx++
+      return (slots[i] ??= { current: init })
+    },
+    useCallback: fn => fn,
+    useMemo: fn => fn(),
+    useEffect(fn, deps) {
+      const i = effectIdx++
+      const prev = effectDeps[i]
+      const changed = !prev || !deps || deps.length !== prev.length || deps.some((v, k) => !Object.is(v, prev[k]))
+      if (changed) {
+        effectDeps[i] = deps
+        pendingEffects.push({ i, fn })
+      }
+    }
+  })
+
+  const render = () => {
+    idx = 0
+    effectIdx = 0
+    const tree = desk.Workbench()
+    const effects = pendingEffects.splice(0)
+    for (const { i, fn } of effects) {
+      if (cleanups[i]) cleanups[i]()
+      const ret = fn()
+      cleanups[i] = typeof ret === 'function' ? ret : null
+    }
+    return tree
+  }
+  const flush = async () => {
+    for (let k = 0; k < 8; k++) await Promise.resolve()
+  }
+
+  render()
+  await flush()
+  const tree = render()
+
+  const folderBtns = findNodes(tree, n => n.type === 'button' && n.props?.['aria-label'] === '打开成稿文件夹')
+  assert.equal(folderBtns.length, 1)
+  const importBtns = findNodes(tree, n => n.type === 'button' && Array.isArray(n.props?.children) && n.props.children.includes('导入文件'))
+  assert.equal(importBtns.length, 1)
+  const attachBtns = findNodes(tree, n => n.type === 'button' && n.props?.['aria-label'] === '附加文件')
+  assert.equal(attachBtns.length, 1)
+
+  folderBtns[0].props.onClick()
+  await flush()
+  const openCall = restCalls.find(c => c.path === '/open-folder')
+  assert.ok(openCall)
+  assert.equal(openCall.method, 'POST')
+  assert.deepEqual(openCall.body, { ws: 'novel', book: '月港', subdir: '正文' })
+
+  for (const fn of cleanups) {
+    if (fn) fn()
+  }
+})
+
+test('Workbench 右侧对话栏支持手动搜索并切换写手副模型（PUT /writer-model）', async () => {
+  const jsx = (type, props) => ({ type, props: props || {} })
+  const noop = () => {}
+  const findNodes = (node, pred, out = []) => {
+    if (!node || typeof node !== 'object') return out
+    if (Array.isArray(node)) {
+      for (const item of node) findNodes(item, pred, out)
+      return out
+    }
+    if (pred(node)) out.push(node)
+    if (node.props && node.props.children) findNodes(node.props.children, pred, out)
+    return out
+  }
+
+  const restCalls = []
+  const slots = []
+  const effectDeps = []
+  const cleanups = []
+  const pendingEffects = []
+  let idx = 0
+  let effectIdx = 0
+  const events = { addEventListener: noop, removeEventListener: noop }
+  const host = {
+    async rest(path, opts = {}) {
+      restCalls.push({ path, method: opts.method || 'GET', body: opts.body })
+      if (path.startsWith('/aux-models')) {
+        return {
+          providers: [
+            { id: 'localwriter', label: 'Local Writer', model: 'gemini-3-pro-4b', models: ['gemini-3-pro-4b'] },
+            { id: 'amd', label: 'AMD', model: 'Qwen3.8-27B', models: ['Qwen3.8-27B', 'DeepSeek-V4.1-Flash'] }
+          ]
+        }
+      }
+      if (path.startsWith('/writer-model') && (opts.method || 'GET') === 'GET') {
+        return { ok: true, provider: '', model: '', default_provider: 'localwriter' }
+      }
+      if (path.startsWith('/writer-model') && opts.method === 'PUT') {
+        return { ok: true, provider: opts.body.provider, model: opts.body.model, default_provider: 'localwriter' }
+      }
+      if (path.startsWith('/tree')) return { entries: [] }
+      return {}
+    },
+    async request(method) {
+      if (method === 'session.create') return { session_id: 's1', stored_session_id: 'st1' }
+      if (method === 'session.history') return { messages: [] }
+      return {}
+    },
+    onEvent: () => noop,
+    navigate: noop
+  }
+  const desk = loadDesktop({
+    jsx,
+    jsxs: jsx,
+    host,
+    window: { ...events, confirm: () => true },
+    document: { ...events, getElementById: () => null, createElement: () => ({ id: '', textContent: '' }), head: { appendChild: noop } },
+    localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+    setTimeout: () => ({}),
+    clearTimeout: noop,
+    useState(init) {
+      const i = idx++
+      if (!(i in slots)) slots[i] = typeof init === 'function' ? init() : init
+      const setState = val => { slots[i] = typeof val === 'function' ? val(slots[i]) : val }
+      return [slots[i], setState]
+    },
+    useRef(init) {
+      const i = idx++
+      return (slots[i] ??= { current: init })
+    },
+    useCallback: fn => fn,
+    useMemo: fn => fn(),
+    useEffect(fn, deps) {
+      const i = effectIdx++
+      const prev = effectDeps[i]
+      const changed = !prev || !deps || deps.length !== prev.length || deps.some((v, k) => !Object.is(v, prev[k]))
+      if (changed) {
+        effectDeps[i] = deps
+        pendingEffects.push({ i, fn })
+      }
+    }
+  })
+
+  const render = () => {
+    idx = 0
+    effectIdx = 0
+    const tree = desk.Workbench()
+    const effects = pendingEffects.splice(0)
+    for (const { i, fn } of effects) {
+      if (cleanups[i]) cleanups[i]()
+      const ret = fn()
+      cleanups[i] = typeof ret === 'function' ? ret : null
+    }
+    return tree
+  }
+  const flush = async () => {
+    for (let k = 0; k < 8; k++) await Promise.resolve()
+  }
+
+  render()
+  await flush()
+  let tree = render()
+
+  const trigger = findNodes(tree, n => n.type === 'button' && n.props?.['aria-label'] === '选择写手副模型')
+  assert.equal(trigger.length, 1)
+  assert.ok(String(trigger[0].props.children).includes('写手:默认'))
+
+  // 打开写手下拉，选择 amd / Qwen3.8-27B
+  trigger[0].props.onClick()
+  tree = render()
+  const pickQwen = findNodes(tree, n => n.type === 'button' && n.props?.className === 'ink-model-pick' && n.props?.title === 'AMD / Qwen3.8-27B')
+  assert.equal(pickQwen.length, 1)
+  pickQwen[0].props.onClick()
+  await flush()
+
+  const putCall = restCalls.find(c => c.path.startsWith('/writer-model') && c.method === 'PUT')
+  assert.ok(putCall)
+  assert.deepEqual(putCall.body, { provider: 'amd', model: 'Qwen3.8-27B' })
+
+  tree = render()
+  const updatedTrigger = findNodes(tree, n => n.type === 'button' && n.props?.['aria-label'] === '选择写手副模型')[0]
+  assert.ok(String(updatedTrigger.props.children).includes('写手:Qwen3.8-27B'))
+
+  for (const fn of cleanups) {
+    if (fn) fn()
+  }
+})

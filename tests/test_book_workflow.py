@@ -114,3 +114,66 @@ def test_reviews_and_pacing_stay_with_each_volume(desk, client, monkeypatch):
     assert {r["overall"] for r in saved["review"]["chapters"]} == {"海风", "细雨"}
     text = (desk.book / "追踪/审校.md").read_text(encoding="utf-8")
     assert "第一卷" in text and "第二卷" in text and "归来" in text
+
+
+def test_open_folder_prefers_prose_and_falls_back_without_creating_dirs(desk, client, monkeypatch):
+    opened = []
+    monkeypatch.setattr(desk.api, "_open_in_file_manager", lambda target: opened.append(target))
+
+    assert client.post("/open-folder", json={"book": "不存在的书", "subdir": "正文"}).status_code == 404
+    assert client.post("/book", json={"book": "月港"}).json()["ok"]
+    assert client.post("/open-folder", json={"book": "月港", "subdir": "../x"}).status_code == 400
+    assert client.post("/open-folder", json={"book": "月港", "subdir": "unknown"}).status_code == 400
+
+    # 新书尚无 正文/ 时回退书根目录，且不创建空 正文/
+    res = client.post("/open-folder", json={"book": "月港", "subdir": "正文"})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["ok"] is True and body["subdir"] == ""
+    assert opened[-1] == desk.book.resolve() or opened[-1] == desk.book
+    assert not (desk.book / "正文").exists()
+
+    # 创建第一章后优先打开 正文/
+    assert client.post("/chapter", json={"book": "月港"}).status_code == 200
+    res2 = client.post("/open-folder", json={"book": "月港", "subdir": "正文"})
+    assert res2.status_code == 200
+    body2 = res2.json()
+    assert body2["ok"] is True and body2["subdir"] == "正文"
+    assert opened[-1] == desk.book / "正文"
+
+    # 打开失败时返回 500 并给出路径提示
+    def boom(_target):
+        raise OSError("desktop unavailable")
+
+    monkeypatch.setattr(desk.api, "_open_in_file_manager", boom)
+    res3 = client.post("/open-folder", json={"book": "月港", "subdir": "正文"})
+    assert res3.status_code == 500
+    assert str(desk.book / "正文") in res3.json()["detail"]
+
+
+def test_writer_model_get_put_and_validation(desk, client, monkeypatch):
+    monkeypatch.setattr(
+        desk.api,
+        "_provider_targets",
+        lambda: [
+            {"id": "localwriter", "label": "Local Writer", "base_url": "http://127.0.0.1:8090/v1", "model": "gem4b", "models": ["gem4b"], "_key": "local"},
+            {"id": "amd", "label": "AMD", "base_url": "https://amd.example/v1", "model": "Qwen3.8-27B", "models": ["Qwen3.8-27B"], "_key": "k"},
+        ],
+    )
+    monkeypatch.setattr(desk.api, "_root", lambda: desk.base.parent)
+
+    r0 = client.get("/writer-model")
+    assert r0.status_code == 200
+    assert r0.json()["provider"] == "" and r0.json()["default_provider"] == "localwriter"
+
+    r_bad = client.put("/writer-model", json={"provider": "unknown", "model": "x"})
+    assert r_bad.status_code == 400
+
+    r_set = client.put("/writer-model", json={"provider": "amd", "model": "Qwen3.8-27B"})
+    assert r_set.status_code == 200
+    assert r_set.json()["provider"] == "amd" and r_set.json()["model"] == "Qwen3.8-27B"
+    assert client.get("/writer-model").json()["model"] == "Qwen3.8-27B"
+
+    r_clear = client.put("/writer-model", json={"provider": "", "model": "ignored"})
+    assert r_clear.status_code == 200
+    assert r_clear.json()["provider"] == "" and r_clear.json()["model"] == ""

@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import time
 import urllib.error
@@ -42,6 +43,23 @@ def _load_state():
 
 state = _load_state()
 files = state.files
+
+
+def _load_drafter():
+    """按路径加载同级 ink_drafter.py。"""
+    import importlib.util
+
+    path = (Path(__file__).resolve().parent.parent / "ink_drafter.py").resolve()
+    cached = sys.modules.get("ink_drafter")
+    if cached is not None:
+        cached_file = getattr(cached, "__file__", None)
+        if cached_file and Path(cached_file).resolve() == path:
+            return cached
+    spec = importlib.util.spec_from_file_location("ink_drafter", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["ink_drafter"] = module
+    spec.loader.exec_module(module)
+    return module
 WORKSPACES = ("novel",)
 BROWSE_SUFFIXES = {".txt", ".md", ".markdown", ".epub"}
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -210,6 +228,39 @@ def create_chapter(body: dict = Body(...)) -> dict:
     saved = _save(target, content, archive=False, expected="")
     files.ensure_agents(folder.parent, target)
     return {"ok": True, "path": _rel(folder.parent, target), "chapter": number, **saved}
+
+
+OPEN_FOLDER_SUBDIRS = ("", "正文", "大纲", "设定", "参考", "追踪", "草稿")
+
+
+def _open_in_file_manager(target: Path) -> None:
+    if sys.platform == "win32":
+        os.startfile(str(target))
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(target)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        subprocess.Popen(["xdg-open", str(target)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+@router.post("/open-folder")
+def open_folder(body: dict = Body(...)) -> dict:
+    """用系统文件管理器打开书目录或允许的子目录（子目录不存在时回退书根目录，不创建空目录）。"""
+    folder = _book_dir(str(body.get("ws") or "novel"), str(body.get("book") or ""))
+    subdir = str(body.get("subdir") or "").strip().strip("/\\")
+    if subdir not in OPEN_FOLDER_SUBDIRS:
+        raise HTTPException(status_code=400, detail="不支持打开该子目录")
+    target = folder
+    actual_subdir = ""
+    if subdir:
+        candidate = _safe(folder, subdir)
+        if candidate.is_dir():
+            target = candidate
+            actual_subdir = subdir
+    try:
+        _open_in_file_manager(target)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"无法打开文件夹，请手动前往：{target}") from exc
+    return {"ok": True, "book": folder.name, "subdir": actual_subdir, "path": str(target)}
 
 
 @router.post("/delete")
@@ -455,6 +506,27 @@ def aux_models() -> dict:
     targets = _provider_targets()
     return {"providers": [{k: v for k, v in item.items() if k not in ("base_url", "_key")}
                           for item in targets]}
+
+
+@router.get("/writer-model")
+def get_writer_model() -> dict:
+    """读取当前 UI 选中的正文写手副模型配置。"""
+    drafter = _load_drafter()
+    return {"ok": True, **drafter.load_writer_config(_root()), "default_provider": drafter.DEFAULT_PROVIDER}
+
+
+@router.put("/writer-model")
+def set_writer_model(body: dict = Body(...)) -> dict:
+    """保存正文写手副模型（空 provider 表示恢复默认 localwriter）。"""
+    drafter = _load_drafter()
+    provider = str(body.get("provider") or "").strip()
+    model = str(body.get("model") or "").strip() if provider else ""
+    if provider:
+        allowed = {item["id"] for item in _provider_targets()}
+        if provider not in allowed:
+            raise HTTPException(status_code=400, detail="所选写手服务不可直连")
+    saved = drafter.save_writer_config(provider, model, _root())
+    return {"ok": True, **saved, "default_provider": drafter.DEFAULT_PROVIDER}
 
 
 def _is_loopback(url: str) -> bool:

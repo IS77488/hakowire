@@ -164,9 +164,31 @@ function inkIcon(name, size = 15) {
     chat: 'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z M7 9h10 M7 13h6',
     add: 'M5 12h14 M12 5v14',
     refresh: 'M20 5v6h-6 M20 11a8 8 0 1 0-2 7',
-    trash: 'M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7'
+    trash: 'M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7',
+    folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z',
+    upload: 'M12 16V4 M7 9l5-5 5 5 M4 19h16',
+    paperclip: 'M21 11.5l-8.5 8.5a5 5 0 0 1-7-7l9.2-9.2a3.3 3.3 0 0 1 4.6 4.6L10 17.7a1.6 1.6 0 0 1-2.3-2.3L16 7.1'
   }
   return jsx('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
     stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round',
     'aria-hidden': true, children: jsx('path', { d: paths[name] }) })
+}
+
+function sanitizeImportName(name) {
+  const raw = String(name || '').split(/[\\/]/).pop() || ''
+  let clean = raw.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim().replace(/^\.+/, '').trim()
+  if (!clean) return ''
+  const dot = clean.lastIndexOf('.')
+  if (dot < 0) {
+    clean += '.md'
+  } else {
+    const ext = clean.slice(dot).toLowerCase()
+    if (!['.md', '.markdown', '.txt'].includes(ext)) return ''
+  }
+  return clean
+}
+
+function formatChatAttachments(items) {
+  if (!Array.isArray(items) || items.length === 0) return ''
+  return items.map(item => '[附件：' + String(item.name || '未命名') + ']\n' + String(item.text || '').replace(/\r\n/g, '\n').trimEnd()).join('\n\n')
 }
