@@ -74,12 +74,11 @@ Specify `book` to work in one book. For new files set `expected_revision=""`. Fo
 
 - Tool `hakowire_workspace`: `list` `read` `write` `search` `replace` `track` `summary` `idea`
 - Command `/story`
-- 14 skills under the `hakowire:*` namespace (`hakowire:story-long-write`, `hakowire:story-review`, `hakowire:story-deslop`, ...)
+- 13 skills under the `hakowire:*` namespace (`hakowire:story-long-write`, `hakowire:story-review`, `hakowire:story-deslop`, ...)
 
 ## Configuration
 
-Aux models are read from the `providers` section of `~/.hermes/config.yaml` (`base_url` / `model` / `key_env` / `api_key`).
-API keys are only read server-side and never sent to the page. The gateway default is used when no provider is selected. If the selected provider fails, choose another model manually before retrying.
+Aux models are invoked through Hermes-managed `agent.auxiliary_client` using the providers configured for the active profile. This plugin **never reads `.env` or credential files directly**, and API keys are never sent to the frontend. The gateway default is used when no provider is selected. If the selected provider fails, choose another model manually before retrying.
 
 ## Security boundaries
 

@@ -77,12 +77,11 @@ hakowire-workspaces/novel/我的书/
 
 - 工具 `hakowire_workspace`：`list` `read` `write` `search` `replace` `track` `summary` `idea`
 - 命令 `/story`
-- 技能 14 个，命名空间 `hakowire:*`（`hakowire:story-long-write`、`hakowire:story-review`、`hakowire:story-deslop` …）
+- 技能 13 个，命名空间 `hakowire:*`（`hakowire:story-long-write`、`hakowire:story-review`、`hakowire:story-deslop` …）
 
 ## 配置
 
-辅助模型读 `~/.hermes/config.yaml` 的 `providers` 段（`base_url` / `model` / `key_env` / `api_key`）。
-API key 只在服务端读取，不下发到页面。未选择辅助模型时使用网关默认模型。指定服务失败会提示手动重试，避免向其他服务重复提交。
+辅助模型通过 Hermes 托管的 `agent.auxiliary_client` 按当前 profile 已配置的 provider 调用。本插件**不直接读取 `.env` 或任何凭据文件**，API Key 也不会下发到前端页面。未选择辅助模型时使用网关默认模型。指定服务失败会提示手动重试，避免向其他服务重复提交。
 
 ## 安全边界
 
@@ -92,7 +91,7 @@ API key 只在服务端读取，不下发到页面。未选择辅助模型时使
 | 文件读写范围 | 工作区固定为 `~/Documents/hakowire-workspaces/`；`_safe()` 用 `resolve()` + 父目录判断，越界直接 400 |
 | 目录浏览 | 素材选择器默认从文档目录开始，可列出当前账户有权读取的其他目录和盘符中的文件名 |
 | 钩子 | 按当前会话目录补充本书上下文。正文写入成功且有变化时提醒核对账本，并可向白板发送进度 |
-| 模型调用 | 对话与辅助模型都由**服务端**发起；API key 从 `config.yaml` 读取，页面拿不到。辅助模型只连你自己配置的 `base_url` |
+| 模型调用 | 对话与辅助模型均通过 Hermes 托管接口（`auxiliary_client`）在当前 profile 范围内发起，本插件不读取 `.env` 或 API Key 文件 |
 | 文稿去向 | 使用对话、审校、节奏、文风、卷摘要和素材拆解时，相关文本可能发往所配置的模型服务并产生费用 |
 
 ## 范围与更新

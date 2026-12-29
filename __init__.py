@@ -93,7 +93,7 @@ DRAFT_TOOL = {
             "outline": {"type": "string", "description": "Chapter outline / scene beats / conflict requirements. Auto-loads 大纲/第NNN章细纲.md when omitted."},
             "style": {"type": "string", "description": "Optional extra style or voice directive from the Chief Editor."},
             "target_chars": {"type": "integer", "description": "Target Chinese character count (default 2200)."},
-            "provider": {"type": "string", "description": "Writer provider id in config.yaml (default 'localwriter')."},
+            "provider": {"type": "string", "description": "Optional Hermes-managed writer provider id for the active profile."},
             "model": {"type": "string", "description": "Optional model name override for the writer provider."},
             "temperature": {"type": "number", "description": "Sampling temperature 0.1-1.3 (default 0.8)."},
             "max_tokens": {"type": "integer", "description": "Max output tokens 256-8192 (default 4096)."},
