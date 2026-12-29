@@ -1308,7 +1308,7 @@ function Workbench() {
         children: [
           jsx('span', { className: 'ink-logo', children: hakowireIcon('pen', 16) }),
           jsxs('span', { className: 'ink-brandname', children: [
-            jsx('b', { children: 'Ink' }),
+            jsx('b', { children: 'Hakowire' }),
             jsx('i', { children: '长篇小说工作台' })
           ] }),
           jsx('span', {
@@ -1987,7 +1987,16 @@ function Workbench() {
                   : null
               ]
             }),
-            jsx(ChatLog, { messages, sending, streamText, waited, chatRef }),
+            jsx(ChatLog, {
+              messages,
+              sending,
+              streamText,
+              waited,
+              chatRef,
+              emptyHint: '快速开始小说协作',
+              quickPrompts: ['帮我写下一章细纲', '给这段正文去 AI 味', '梳理目前未回收伏笔'],
+              onPickPrompt: prompt => editChat(prompt)
+            }),
             jsxs('div', {
               className: 'ink-chat-form',
               'data-drag': chatDrag ? 'true' : undefined,
@@ -2016,6 +2025,7 @@ function Workbench() {
                 jsxs('div', {
                   className: 'ink-chat-actions',
                   children: [
+                    jsx('span', { className: 'ink-chat-kbd', children: 'Ctrl+Enter 发送' }),
                     jsx('input', {
                       ref: chatFileInputRef,
                       type: 'file',
@@ -2033,11 +2043,12 @@ function Workbench() {
                       onClick: () => chatFileInputRef.current?.click(),
                       children: hakowireIcon('paperclip', 15)
                     }),
-                    jsx('button', {
+                    jsxs('button', {
                       type: 'button',
+                      className: 'ink-chat-send',
                       disabled: sending || !draft.trim() || !sessionId,
                       onClick: () => void send(),
-                      children: sending ? '…' : '发送'
+                      children: [hakowireIcon('send', 13), sending ? '…' : '发送']
                     })
                   ]
                 })
@@ -2054,7 +2065,7 @@ function Workbench() {
 
 export default {
   id: PANE_ID,
-  name: 'Ink',
+  name: 'Hakowire',
   register(ctx) {
     ctx.registerMany([
       // One surface: the page the sidebar row opens. Its grid is the upstream
@@ -2067,8 +2078,8 @@ export default {
         area: PALETTE_AREA,
         id: 'open',
         data: {
-          id: 'ink.open',
-          keywords: ['oh story', '写作', '小说', 'workbench', 'novel'],
+          id: 'hakowire.open',
+          keywords: ['hakowire', 'oh story', '写作', '小说', 'workbench', 'novel'],
           label: '打开写作台',
           run: () => host.navigate(ROUTE)
         }

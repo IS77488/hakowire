@@ -31,9 +31,32 @@ const ProjectFileNav = memoize(function ProjectFileNav({ groups, workspace, sele
   })
 })
 
-const ChatLog = memoize(function ChatLog({ messages, sending, streamText, waited, chatRef }) {
+const ChatLog = memoize(function ChatLog({ messages, sending, streamText, waited, chatRef, emptyHint, quickPrompts, onPickPrompt }) {
   if (messages.length === 0 && !(sending && streamText) && !sending) {
-    return jsx('div', { className: 'ink-chat-hint', children: '问一句：帮我写第 3 章 / 这段去 AI 味 / 列出伏笔' })
+    if (Array.isArray(quickPrompts) && quickPrompts.length && typeof onPickPrompt === 'function') {
+      return jsxs('div', {
+        className: 'ink-chat-hint ink-chat-starter',
+        children: [
+          jsxs('div', {
+            className: 'ink-chat-starter-head',
+            children: [
+              hakowireIcon('sparkles', 14),
+              jsx('span', { children: emptyHint || '试试向 Hermes 这样开口' })
+            ]
+          }),
+          jsx('div', {
+            className: 'ink-chat-chips',
+            children: quickPrompts.map(prompt => jsx('button', {
+              type: 'button',
+              className: 'ink-chat-chip',
+              onClick: () => onPickPrompt(prompt),
+              children: prompt
+            }, prompt))
+          })
+        ]
+      })
+    }
+    return jsx('div', { className: 'ink-chat-hint', children: emptyHint || '问一句：帮我写第 3 章 / 这段去 AI 味 / 列出伏笔' })
   }
   return jsx('div', {
     className: 'ink-chat-log',
