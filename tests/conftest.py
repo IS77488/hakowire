@@ -34,7 +34,7 @@ def desk(tmp_path, monkeypatch):
 
     call_model = api._llm_json
     monkeypatch.setattr(api, "_llm_json", no_network)
-    monkeypatch.setattr(api, "_gateway", no_network)
+    monkeypatch.setattr(api, "_direct_chat", no_network)
 
     def tool(action, **args):
         return json.loads(plugin.hakowire_workspace({"action": action, **args}))

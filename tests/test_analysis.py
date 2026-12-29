@@ -35,27 +35,29 @@ def test_aux_selected_model_does_not_retry_on_another_service(desk, monkeypatch)
     assert calls == [("demo", "fiction")]
 
 
-def test_parse_model_names_with_nested_metadata(desk, client):
-    desk.home.mkdir()
-    cfg = desk.home / "config.yaml"
-    cfg.write_text("""
-providers:
-  example:
-    base_url: https://example.invalid
-    api_key: local-placeholder
-    models:
-      "model:one":
-        context_length: 4096
-      model-two: {}
-  alt:
-    base_url: https://example.invalid
-    api_key: local-placeholder
-    models: [test, test, {id: another}]
-""", encoding="utf-8")
+def test_parse_model_names_with_nested_metadata(desk, client, monkeypatch):
+    cfg = {
+        "providers": {
+            "example": {
+                "base_url": "https://example.invalid",
+                "api_key": "local-placeholder",
+                "models": {
+                    "model:one": {"context_length": 4096},
+                    "model-two": {},
+                },
+            },
+            "alt": {
+                "base_url": "https://example.invalid",
+                "api_key": "local-placeholder",
+                "models": ["test", "test", {"id": "another"}],
+            },
+        }
+    }
+    monkeypatch.setattr(desk.api, "_load_hermes_config_readonly", lambda: cfg)
     providers = client.get("/aux-models").json()["providers"]
     assert [p["models"] for p in providers] == [["model:one", "model-two"], ["test", "another"]]
     assert [p["model"] for p in providers] == ["model:one", "test"]
-    cfg.write_text("providers: [\n", encoding="utf-8")
+    monkeypatch.setattr(desk.api, "_load_hermes_config_readonly", lambda: {"providers": []})
     assert client.get("/aux-models").json()["providers"] == []
 
 
@@ -102,59 +104,41 @@ def test_invalid_model_fields_keep_existing_records(desk, client, monkeypatch, r
     assert before == {p.name: p.read_bytes() for p in (desk.book / "追踪").glob("*.*")}
 
 
-def test_proxy_selection_for_loopback_and_external(desk, monkeypatch):
-    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:8888")
-    assert desk.api._is_loopback("http://127.0.0.1:8642/v1/chat/completions") is True
-    assert desk.api._is_loopback("http://localhost:11434/v1") is True
-    assert desk.api._is_loopback("http://[::1]:8000/v1") is True
-    assert desk.api._is_loopback("https://api.openai.com/v1/chat/completions") is False
-    loopback_opener = desk.api._opener_for("http://127.0.0.1:8642/v1")
-    external_opener = desk.api._opener_for("https://api.openai.com/v1")
-    assert not any(h.__class__.__name__ == "ProxyHandler" and h.proxies for h in loopback_opener.handlers)
-    assert any(h.__class__.__name__ == "ProxyHandler" and h.proxies.get("https") for h in external_opener.handlers)
-
-
 def test_direct_chat_surfaces_sanitized_http_error(desk, monkeypatch):
-    import io
-    import urllib.error
+    import sys
+    import types
 
-    desk.home.mkdir(parents=True, exist_ok=True)
-    secret = "sk-very-secret-test-token-123"
-    (desk.home / "config.yaml").write_text(f"""
-providers:
-  demo:
-    base_url: https://example.invalid/v1
-    api_key: {secret}
-    model: test-model
-""", encoding="utf-8")
+    fake_agent = types.ModuleType("agent")
+    fake_aux = types.ModuleType("agent.auxiliary_client")
 
-    class FailingOpener:
-        def open(self, req, timeout=240):
-            raise urllib.error.HTTPError(
-                req.full_url, 401, "Unauthorized", {},
-                io.BytesIO(f"bad key {secret} with Bearer abcdef".encode("utf-8")),
-            )
+    def failing_call_llm(**kwargs):
+        raise RuntimeError("401 unauthorized Bearer abcdef")
 
-    monkeypatch.setattr(desk.api, "_opener_for", lambda _url: FailingOpener())
-    with pytest.raises(desk.api.HTTPException) as exc:
-        desk.call_model("sys", "usr", model="demo|test-model")
+    fake_aux.call_llm = failing_call_llm
+    fake_aux.extract_content_or_reasoning = lambda resp: ""
+    fake_agent.auxiliary_client = fake_aux
+    monkeypatch.setitem(sys.modules, "agent", fake_agent)
+    monkeypatch.setitem(sys.modules, "agent.auxiliary_client", fake_aux)
+    monkeypatch.setattr(desk.api, "_direct_chat", desk.api._direct_chat.__wrapped__ if hasattr(desk.api._direct_chat, "__wrapped__") else desk.api._direct_chat)
+    # Re-load a fresh module reference so conftest's _direct_chat monkeypatch does not shadow the real error path.
+    import importlib.util
+    from pathlib import Path
+    api_path = Path(desk.api.__file__)
+    spec = importlib.util.spec_from_file_location("hakowire_direct_chat_test", api_path)
+    fresh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fresh)
+
+    with pytest.raises(fresh.HTTPException) as exc:
+        fresh._llm_json("sys", "usr", model="demo|test-model")
     assert exc.value.status_code == 502
     assert "401" in exc.value.detail
-    assert secret not in exc.value.detail
     assert "abcdef" not in exc.value.detail
+    assert "Bearer ***" in exc.value.detail
 
 
-def test_dotenv_cache_refreshes_on_file_change(desk):
-    import os
-
-    desk.home.mkdir(parents=True, exist_ok=True)
-    env_file = desk.home / ".env"
-    env_file.write_text("INK_TEST_KEY=first\n", encoding="utf-8")
-    assert desk.api._dotenv()["INK_TEST_KEY"] == "first"
-    env_file.write_text("INK_TEST_KEY=second-value\n", encoding="utf-8")
-    info = env_file.stat()
-    os.utime(env_file, ns=(info.st_atime_ns, info.st_mtime_ns + 10_000_000))
-    assert desk.api._dotenv()["INK_TEST_KEY"] == "second-value"
+def test_plugin_has_no_direct_dotenv_or_gateway_helpers(desk):
+    assert not hasattr(desk.api, "_dotenv")
+    assert not hasattr(desk.api, "_gateway")
 
 
 def test_review_outline_discovery_active_ledger_and_truncation(desk, client, monkeypatch):

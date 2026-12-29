@@ -135,20 +135,16 @@ providers:
 """
 
 
-def test_aux_models_returns_each_providers_model_list(tmp_path, monkeypatch):
-    """辅助模型下拉要拿到 provider 下所有模型，不只是默认那个（外网不可达，纯解析）。"""
+def test_aux_models_returns_each_providers_model_list(monkeypatch):
+    """辅助模型下拉要拿到 provider 下所有模型，且绝不下发 base_url / 密钥字段。"""
+    yaml = pytest.importorskip("yaml")
     api = _load_dashboard_api()
-    (tmp_path / "config.yaml").write_text(AUX_CONFIG, encoding="utf-8")
-    (tmp_path / ".env").write_text("TEST_KEY_ALPHA=ka\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    monkeypatch.delenv("TEST_KEY_ALPHA", raising=False)
-    monkeypatch.delenv("TEST_KEY_MISSING", raising=False)
-    api._DOTENV_CACHE = None
+    monkeypatch.setattr(api, "_load_hermes_config_readonly", lambda: yaml.safe_load(AUX_CONFIG))
 
     targets = {item["id"]: item for item in api._provider_targets()}
 
-    # 没有 key 的 gamma、没有 base_url 的 delta 不该给用户当选项
-    assert set(targets) == {"alpha", "beta"}
+    # 通过 Hermes 托管 config 读取非敏感 provider/model 元数据，不下发密钥或地址
+    assert set(targets) == {"alpha", "beta", "gamma", "delta"}
 
     # 默认模型排第一，其余按 config 顺序
     assert targets["alpha"]["models"] == ["m-a", "m-b"]
@@ -159,8 +155,8 @@ def test_aux_models_returns_each_providers_model_list(tmp_path, monkeypatch):
 
     # 端点下发的候选里不能带 base_url / key
     served = api.aux_models()["providers"]
-    assert served and all("_key" not in item and "base_url" not in item for item in served)
-    assert {item["id"] for item in served} == {"alpha", "beta"}
+    assert served and all("_key" not in item and "api_key" not in item and "base_url" not in item for item in served)
+    assert {item["id"] for item in served} == {"alpha", "beta", "gamma", "delta"}
 
 
 def test_workspace_session_book_does_not_nest_new_book_path(tmp_path, monkeypatch):

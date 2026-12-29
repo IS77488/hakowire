@@ -45,46 +45,34 @@ def test_register_includes_hakowire_draft_matching_manifest():
     assert sorted(tools) == sorted(manifest["provides_tools"])
 
 
-def test_resolve_writer_target_from_config_and_env(tmp_path, monkeypatch):
-    pytest.importorskip("yaml")
+def test_resolve_writer_target_from_config_and_env(monkeypatch):
     drafter = _load("hakowire_drafter_resolve_test", "hakowire_drafter.py")
-    (tmp_path / "config.yaml").write_text(
-        """\
-providers:
-  localwriter:
-    name: Local Writer
-    base_url: http://127.0.0.1:8090/v1
-    model: gem-writer
-    key_env: TEST_LW_KEY
-  remote_no_key:
-    base_url: https://example.com/v1
-    model: r1
-    key_env: TEST_MISSING_REMOTE_KEY
-""",
-        encoding="utf-8",
+    monkeypatch.setattr(
+        drafter,
+        "_load_hermes_config_readonly",
+        lambda: {
+            "providers": {
+                "localwriter": {
+                    "name": "Local Writer",
+                    "base_url": "http://127.0.0.1:8090/v1",
+                    "model": "gem-writer",
+                    "key_env": "TEST_LW_KEY",
+                },
+            }
+        },
     )
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    monkeypatch.delenv("HERMES_PROFILE", raising=False)
-    monkeypatch.delenv("TEST_LW_KEY", raising=False)
-    monkeypatch.delenv("TEST_MISSING_REMOTE_KEY", raising=False)
 
-    # Loopback without key falls back to "local"
-    local_no_key = drafter.resolve_writer_target("localwriter")
-    assert local_no_key["id"] == "localwriter"
-    assert local_no_key["model"] == "gem-writer"
-    assert local_no_key["_key"] == "local"
+    target_default = drafter.resolve_writer_target("localwriter")
+    assert target_default == {"id": "localwriter", "label": "Local Writer", "model": "gem-writer"}
+    assert "_key" not in target_default and "base_url" not in target_default
 
-    # Reads key from .env and allows model override
-    (tmp_path / ".env").write_text('TEST_LW_KEY="secret-local"\n', encoding="utf-8")
-    target = drafter.resolve_writer_target("localwriter", "custom-model")
-    assert target["model"] == "custom-model"
-    assert target["_key"] == "secret-local"
+    target_override = drafter.resolve_writer_target("localwriter", "custom-model")
+    assert target_override == {"id": "localwriter", "label": "Local Writer", "model": "custom-model"}
 
-    # Missing provider and remote without key raise ValueError
-    with pytest.raises(ValueError, match="未在 config.yaml 中找到"):
-        drafter.resolve_writer_target("ghost")
-    with pytest.raises(ValueError, match="缺少可用密钥"):
-        drafter.resolve_writer_target("remote_no_key")
+    # Unknown provider returns non-secret metadata without raising or reading credential files
+    ghost = drafter.resolve_writer_target("ghost")
+    assert ghost == {"id": "ghost", "label": "ghost", "model": ""}
+    assert "_key" not in ghost
 
 
 def test_strip_thinking_cleans_tags_and_outer_fence():
