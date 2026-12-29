@@ -191,3 +191,53 @@ def test_workspace_session_book_does_not_nest_new_book_path(tmp_path, monkeypatc
     assert "error" in r3 and "与当前书目「旧书」不一致" in r3["error"]
     assert not (old_book / "另一新书").exists()
 
+
+def test_package_local_includes_hakowire_drafter():
+    spec = importlib.util.spec_from_file_location("package_local", PLUGIN_DIR / "scripts" / "package-local.py")
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+
+    assert "hakowire_drafter.py" in module.FILES
+    assert (PLUGIN_DIR / "hakowire_drafter.py") in module.contents()
+
+
+def test_book_from_args_normalizes_backslashes_and_leading_slashes(tmp_path):
+    plugin = _load_plugin()
+    base = tmp_path / "novel"
+    book_dir = base / "月港"
+    book_dir.mkdir(parents=True)
+
+    assert plugin._book_from_args(base, {"path": "月港\\正文\\第001章.md"}) == book_dir
+    assert plugin._book_from_args(base, {"path": "/月港/正文/第001章.md"}) == book_dir
+    assert plugin._book_from_args(base, {"path": "\\月港\\正文\\第001章.md"}) == book_dir
+
+
+def test_boards_directory_reuses_sanitized_profile_logic(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location("hakowire_boards_test", PLUGIN_DIR / "hakowire_boards.py")
+    boards = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(boards)
+
+    default_boards = tmp_path / "plugin-data" / "whiteboard" / "boards"
+    default_boards.mkdir(parents=True)
+    sanitized_boards = tmp_path / "profiles" / "my_prof_1" / "plugin-data" / "whiteboard" / "boards"
+    sanitized_boards.mkdir(parents=True)
+
+    # Case-insensitive "default" resolves to the root home boards directory
+    monkeypatch.setenv("HERMES_PROFILE", "Default")
+    assert boards.directory(tmp_path) == default_boards
+
+    # Special characters are sanitized consistently with _active_profile()
+    monkeypatch.setenv("HERMES_PROFILE", "my prof/1!")
+    assert boards.directory(tmp_path) == sanitized_boards
+
+    # Already-profiled home is not double-nested
+    assert boards.directory(tmp_path / "profiles" / "my_prof_1") == sanitized_boards
+
+    # Non-ASCII profile names remain isolated instead of collapsing to default
+    unicode_boards = tmp_path / "profiles" / "另一个" / "plugin-data" / "whiteboard" / "boards"
+    unicode_boards.mkdir(parents=True)
+    monkeypatch.setenv("HERMES_PROFILE", "另一个")
+    assert boards.directory(tmp_path) == unicode_boards
+

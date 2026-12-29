@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 EXCLUDED_SKILL_PREFIXES = {("story-setup", "references", name) for name in ("antigravity", "codex", "opencode", "zcode")}
 FILES = (
     "plugin.yaml", "__init__.py", "hakowire_files.py", "hakowire_state.py", "hakowire_boards.py",
+    "hakowire_drafter.py",
     "assets/AGENTS.template.md", "dashboard/manifest.json", "dashboard/plugin_api.py",
     "desktop/plugin.js", "desktop/workbench.css", "docs/hermes-guide.md", "docs/provenance.md",
     "tests/selftest.py", "LICENSE",

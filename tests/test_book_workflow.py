@@ -177,3 +177,58 @@ def test_writer_model_get_put_and_validation(desk, client, monkeypatch):
     r_clear = client.put("/writer-model", json={"provider": "", "model": "ignored"})
     assert r_clear.status_code == 200
     assert r_clear.json()["provider"] == "" and r_clear.json()["model"] == ""
+
+
+def test_usage_sqlite_uri_escapes_hash_in_hermes_home(tmp_path, desk, client, monkeypatch):
+    import sqlite3
+
+    special_home = tmp_path / "hermes#1dir"
+    special_home.mkdir(parents=True)
+    db_path = special_home / "state.db"
+    with sqlite3.connect(db_path) as con:
+        con.execute(
+            "CREATE TABLE session_model_usage ("
+            "session_id TEXT, model TEXT, billing_provider TEXT, "
+            "api_call_count INTEGER, input_tokens INTEGER, output_tokens INTEGER, "
+            "cache_read_tokens INTEGER, estimated_cost_usd REAL)"
+        )
+        con.execute(
+            "INSERT INTO session_model_usage VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            ("sess-1", "test-model", "test-prov", 2, 100, 50, 10, 0.0125),
+        )
+        con.commit()
+
+    monkeypatch.setattr(desk.api, "_home", lambda: special_home)
+    res = client.get("/usage", params={"session": "sess-1"})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["calls"] == 2
+    assert body["input_tokens"] == 100
+    assert body["output_tokens"] == 50
+    assert body["cost"] == 0.0125
+
+
+def test_browse_normalizes_bare_windows_drive(desk, client, monkeypatch):
+    import os
+    from pathlib import Path
+
+    if os.name != "nt":
+        pytest.skip("Windows-specific drive normalization")
+
+    seen = []
+    real_path_cls = desk.api.Path
+
+    class SpyPath:
+        home = real_path_cls.home
+
+        def __new__(cls, val):
+            seen.append(str(val))
+            return real_path_cls(val)
+
+    monkeypatch.setattr(desk.api, "Path", SpyPath)
+    drive = Path(desk.root).drive  # e.g. "C:"
+    assert drive
+    res = client.get("/browse", params={"path": drive})
+    assert res.status_code == 200
+    assert f"{drive}\\" in seen
+    assert res.json()["path"].upper() == f"{drive}\\".upper()

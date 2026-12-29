@@ -110,7 +110,7 @@ def _active_profile() -> str:
     raw = (os.environ.get("HERMES_PROFILE") or "").strip()
     if not raw or raw.lower() == "default":
         return ""
-    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", raw).strip("._-")
+    safe = re.sub(r"[^\w.-]+", "_", raw).strip("._-")
     return safe if safe and safe.lower() != "default" else ""
 
 
@@ -316,7 +316,7 @@ def hakowire_draft(args: dict, *, get_cwd=None, **kwargs) -> str:
 def _book_from_args(base: Path, args: dict) -> Path:
     book = str(args.get("book") or "").strip()
     if not book:
-        rel = str(args.get("path") or "").strip()
+        rel = str(args.get("path") or "").strip().replace("\\", "/").lstrip("/")
         if rel:
             book = rel.split("/")[0]
     if not book:

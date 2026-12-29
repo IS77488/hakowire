@@ -959,3 +959,192 @@ test('Workbench 右侧对话栏支持手动搜索并切换写手副模型（PUT 
     if (fn) fn()
   }
 })
+
+test('H1: Workbench 开启自动保存并编辑正文时不会抛出 ReferenceError，且 2.5s 后触发保存', async () => {
+  const jsx = (type, props) => ({ type, props: props || {} })
+  const noop = () => {}
+  const findNodes = (node, pred, out = []) => {
+    if (!node || typeof node !== 'object') return out
+    if (Array.isArray(node)) {
+      for (const item of node) findNodes(item, pred, out)
+      return out
+    }
+    if (pred(node)) out.push(node)
+    if (node.props && node.props.children) findNodes(node.props.children, pred, out)
+    return out
+  }
+
+  const restCalls = []
+  const scheduled = []
+  const slots = []
+  const effectDeps = []
+  const cleanups = []
+  const pendingEffects = []
+  let idx = 0
+  let effectIdx = 0
+  const events = { addEventListener: noop, removeEventListener: noop }
+  const host = {
+    async rest(path, opts = {}) {
+      restCalls.push({ path, method: opts.method || 'GET', body: opts.body })
+      if (path.startsWith('/tree')) {
+        return {
+          entries: [{
+            name: '月港',
+            path: '月港',
+            dir: true,
+            children: [{
+              name: '正文',
+              path: '月港/正文',
+              dir: true,
+              children: [{ name: '第001章.md', path: '月港/正文/第001章.md', size: 12 }]
+            }]
+          }]
+        }
+      }
+      if (path.startsWith('/file') && (opts.method || 'GET') === 'GET') {
+        return { path: '月港/正文/第001章.md', content: '原文', revision: 'r1', stamp: 's1', readonly: false }
+      }
+      if (path.startsWith('/file') && opts.method === 'PUT') {
+        return { ok: true, revision: 'r2', stamp: 's2' }
+      }
+      return {}
+    },
+    async request(method) {
+      if (method === 'session.create') return { session_id: 's1', stored_session_id: 'st1' }
+      if (method === 'session.history') return { messages: [] }
+      return {}
+    },
+    onEvent: () => noop,
+    navigate: noop
+  }
+  const desk = loadDesktop({
+    jsx,
+    jsxs: jsx,
+    host,
+    window: { ...events, confirm: () => true },
+    document: { ...events, getElementById: () => null, createElement: () => ({ id: '', textContent: '' }), head: { appendChild: noop } },
+    localStorage: {
+      getItem: key => (key === 'hakowire.last.novel.月港' ? '月港/正文/第001章.md' : null),
+      setItem: noop,
+      removeItem: noop
+    },
+    setTimeout(fn, delay) {
+      const handle = { fn, delay, cleared: false }
+      scheduled.push(handle)
+      return handle
+    },
+    clearTimeout(handle) {
+      if (handle) handle.cleared = true
+    },
+    useState(init) {
+      const i = idx++
+      if (!(i in slots)) slots[i] = typeof init === 'function' ? init() : init
+      const setState = val => { slots[i] = typeof val === 'function' ? val(slots[i]) : val }
+      return [slots[i], setState]
+    },
+    useRef(init) {
+      const i = idx++
+      return (slots[i] ??= { current: init })
+    },
+    useCallback: fn => fn,
+    useMemo: fn => fn(),
+    useEffect(fn, deps) {
+      const i = effectIdx++
+      const prev = effectDeps[i]
+      const changed = !prev || !deps || deps.length !== prev.length || deps.some((v, k) => !Object.is(v, prev[k]))
+      if (changed) {
+        effectDeps[i] = deps
+        pendingEffects.push({ i, fn })
+      }
+    }
+  })
+
+  const render = () => {
+    idx = 0
+    effectIdx = 0
+    const tree = desk.Workbench()
+    const effects = pendingEffects.splice(0)
+    for (const { i, fn } of effects) {
+      if (cleanups[i]) cleanups[i]()
+      const ret = fn()
+      cleanups[i] = typeof ret === 'function' ? ret : null
+    }
+    return tree
+  }
+  const flush = async () => {
+    for (let k = 0; k < 8; k++) await Promise.resolve()
+  }
+
+  render()
+  await flush()
+  let tree = render()
+  await flush()
+  tree = render()
+
+  const toggleBtn = findNodes(tree, n => n.type === 'button' && n.props?.className === 'ink-autosave-toggle')[0]
+  assert.ok(toggleBtn, '应渲染自动保存切换按钮')
+  assert.equal(toggleBtn.props.children, '手动保存')
+
+  // 开启自动保存并编辑正文，确认不抛出 ReferenceError 且调度 2500ms 定时器
+  toggleBtn.props.onClick()
+  tree = render()
+  const textarea = findNodes(tree, n => n.type === 'textarea' && n.props?.['aria-label'] === '编辑 第001章.md')[0]
+  assert.ok(textarea, '应渲染正文编辑器')
+  textarea.props.onChange({ target: { value: '自动保存测试正文' } })
+  tree = render()
+
+  const autoTimers = scheduled.filter(t => t.delay === 2500 && !t.cleared)
+  assert.equal(autoTimers.length, 1)
+  autoTimers[0].fn()
+  await flush()
+
+  const putCall = restCalls.find(c => c.path === '/file' && c.method === 'PUT')
+  assert.ok(putCall, '2500ms 定时器应触发 PUT /file')
+  assert.equal(putCall.body.content, '自动保存测试正文')
+
+  for (const fn of cleanups) {
+    if (fn) fn()
+  }
+})
+
+test('H3: register(ctx) 捕获 ctx.rest 并优先于 host.rest / bridge / fetch，无 ctx.rest 时保持回退', async () => {
+  const calls = []
+  const registered = []
+  const { plugin, api } = loadDesktop({
+    ROUTES_AREA: 'routes',
+    SIDEBAR_NAV_AREA: 'sidebar-nav',
+    PALETTE_AREA: 'palette',
+    host: {
+      async rest(path, options) {
+        calls.push(['host.rest', path, options])
+        return { via: 'host.rest' }
+      }
+    },
+    window: {
+      hermesDesktop: {
+        async api({ path, ...options }) {
+          calls.push(['bridge', path, options])
+          return { via: 'bridge' }
+        }
+      }
+    }
+  })
+
+  plugin.register({
+    async rest(path, options) {
+      calls.push(['ctx.rest', path, options])
+      return { via: 'ctx.rest' }
+    },
+    registerMany(items) {
+      registered.push(...items)
+    }
+  })
+  assert.ok(registered.length >= 3)
+  assert.deepEqual(await api('/tree?ws=novel'), { via: 'ctx.rest' })
+  assert.deepEqual(calls, [['ctx.rest', '/tree?ws=novel', { method: 'GET' }]])
+
+  // 若宿主未提供 ctx.rest，清空后仍回退到 host.rest 与 bridge
+  plugin.register({ registerMany() {} })
+  assert.deepEqual(await api('/books', { method: 'POST', body: { a: 1 } }), { via: 'host.rest' })
+  assert.deepEqual(calls[1], ['host.rest', '/books', { method: 'POST', body: { a: 1 } }])
+})

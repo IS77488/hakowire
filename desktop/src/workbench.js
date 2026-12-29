@@ -150,6 +150,7 @@ function Workbench() {
   const defaultRouteRef = useRef(null)
   const scrollPositionsRef = useRef(new Map())
   const editorRef = useRef(null)
+  const autoSaveTimer = useRef(null)
   const [autoSave, setAutoSave] = useState(() => {
     try { return localStorage.getItem('hakowire.autosave') === '1' } catch { return false }
   })
@@ -2067,6 +2068,7 @@ export default {
   id: PANE_ID,
   name: 'Hakowire',
   register(ctx) {
+    setPluginRest(ctx?.rest)
     ctx.registerMany([
       // One surface: the page the sidebar row opens. Its grid is the upstream
       // three columns — file tree | editor | conversation — so the workbench

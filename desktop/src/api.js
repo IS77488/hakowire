@@ -86,12 +86,21 @@ async function readBookHistory(sessionId) {
 }
 
 
+let pluginRest = null
+
+function setPluginRest(fn) {
+  pluginRest = typeof fn === 'function' ? fn : null
+}
+
 async function api(path, init = {}) {
-  // 插件自己的后端：走 SDK 的 host.rest（命名空间由宿主注入，天然限定在
-  // /api/plugins/hakowire 下）。老的 window.hermesDesktop.api 只在没有 rest 时兜底。
+  // 插件自己的后端：优先走 register(ctx) 注入的 ctx.rest（命名空间由宿主注入，
+  // 天然限定在 /api/plugins/hakowire 下），兼容 host.rest、window.hermesDesktop.api 与 fetch。
   const body = init.body ? (typeof init.body === 'string' ? JSON.parse(init.body) : init.body) : undefined
   const method = init.method || 'GET'
   const options = { method, ...(body !== undefined ? { body } : {}) }
+  if (typeof pluginRest === 'function') {
+    return await pluginRest(path, options)
+  }
   if (host && typeof host.rest === 'function') {
     return await host.rest(path, options)
   }

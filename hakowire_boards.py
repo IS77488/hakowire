@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import uuid
 from datetime import datetime
@@ -18,9 +19,17 @@ def hermes_home() -> Path:
     return Path.home() / ".hermes"
 
 
+def _active_profile() -> str:
+    raw = (os.environ.get("HERMES_PROFILE") or "").strip()
+    if not raw or raw.lower() == "default":
+        return ""
+    safe = re.sub(r"[^\w.-]+", "_", raw).strip("._-")
+    return safe if safe and safe.lower() != "default" else ""
+
+
 def directory(home: Path) -> Path | None:
-    profile = (os.environ.get("HERMES_PROFILE") or "").strip()
-    if profile and profile != "default" and home.parts[-2:] != ("profiles", profile):
+    profile = _active_profile()
+    if profile and home.parts[-2:] != ("profiles", profile):
         home = home / "profiles" / profile
     folder = home / "plugin-data" / "whiteboard" / "boards"
     return folder if folder.is_dir() else None

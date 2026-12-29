@@ -79,7 +79,7 @@ def _active_profile() -> str:
     raw = (os.environ.get("HERMES_PROFILE") or "").strip()
     if not raw or raw.lower() == "default":
         return ""
-    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", raw).strip("._-")
+    safe = re.sub(r"[^\w.-]+", "_", raw).strip("._-")
     return safe if safe and safe.lower() != "default" else ""
 
 
@@ -1030,7 +1030,7 @@ def usage(session: str = Query(...)) -> dict:
     if not db.is_file():
         raise HTTPException(status_code=404, detail="state.db missing")
     try:
-        with contextlib.closing(sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=3)) as con:
+        with contextlib.closing(sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True, timeout=3)) as con:
             con.row_factory = sqlite3.Row
             rows = list(con.execute(
                 "select model, billing_provider, sum(api_call_count) calls, sum(input_tokens) input_tokens,"
@@ -1266,15 +1266,19 @@ def browse(path: str = Query("")) -> dict[str, Any]:
         start = home
     target = start
     if path:
-        try:
-            candidate = Path(path).expanduser()
-            if not candidate.is_absolute():
-                candidate = start / candidate
-            candidate = candidate.resolve()
-            if candidate.is_dir():
-                target = candidate
-        except (OSError, RuntimeError, ValueError):
-            target = start
+        norm_path = path.strip()
+        if norm_path:
+            try:
+                if os.name == "nt" and re.fullmatch(r"[A-Za-z]:", norm_path):
+                    norm_path = f"{norm_path}\\"
+                candidate = Path(norm_path).expanduser()
+                if not candidate.is_absolute():
+                    candidate = start / candidate
+                candidate = candidate.resolve()
+                if candidate.is_dir():
+                    target = candidate
+            except (OSError, RuntimeError, ValueError):
+                target = start
 
     dirs: list[dict[str, str]] = []
     files: list[dict[str, Any]] = []
