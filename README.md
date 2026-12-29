@@ -6,6 +6,8 @@ Hakowire 是 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 桌面
 
 **1.0.1** · 插件 ID `hakowire` · MIT · [给 Hermes 的使用说明](docs/hermes-guide.md) · [更新记录](CHANGELOG.md)
 
+> **配套插件**：[Hakowire Comic 漫画分镜工作台](https://github.com/IS77488/hakowire-comic)（独立的 2×2 四格 / 条漫分镜与生图工作台）。同 profile 安装后可**只读**导入本工作台的书目与章节到漫画分镜提示词，绝不修改小说文件。
+
 ### 第一次试写
 
 1. 通过下方安装步骤加载插件。已有离线包时，先在解压后的 `hakowire` 目录运行 `python -I -B tests/selftest.py`，无需联网。
