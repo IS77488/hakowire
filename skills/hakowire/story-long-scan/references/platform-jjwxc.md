@@ -1,12 +1,12 @@
 # 晋江：采集与分析
 
-先用 `/browser-cdp` 启动 Chrome。脚本只采全站榜；榜单按频道分组（言情、纯爱、衍生等），聚合时频道视为题材。
+（本包不复制浏览器登录态；请手动整理并粘贴公开榜单文本后再进行分析。）
 
 ## 默认命令
 
 ```bash
-node scripts/jjwxc-rank-scraper.js --type 12 --outdir {outdir}   # 收入金榜
-node scripts/jjwxc-rank-scraper.js --type 7 --outdir {outdir}    # 月榜
+（已移除浏览器登录态采集脚本；请改用手动粘贴榜单/简介文本或官方公开数据源。）
+（已移除浏览器登录态采集脚本；请改用手动粘贴榜单/简介文本或官方公开数据源。）
 ```
 
 作者要看新书里在冒头的，再加新手金榜：`--type 15`。

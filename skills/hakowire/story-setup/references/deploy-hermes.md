@@ -6,7 +6,6 @@
 
 | Source path | Target path | Owner class | Merge mode | Validation check |
 |-------------|-------------|-------------|------------|------------------|
-| `skills/{browser-cdp,story*}/` | 全局 `$HERMES_HOME/skills/oh-story/` | 全局安装，story-setup 不管理 | 整包覆盖 | 14 个 `SKILL.md` 存在 |
 | `skills/story-setup/references/generic/AGENTS.md.tmpl` | `项目根目录/AGENTS.md` | user+managed | managed block merge | 含通用 story 路由段 |
 | `skills/story-setup/references/templates/agents/*.md` | 不落地 | — | — | 子代理按需读取 |
 
@@ -32,7 +31,6 @@ Hermes 用 `delegate_task` 派子代理；子代理看不到主会话、也不�
 
 | 工作台 | 启动 | 说明 |
 |---|---|---|
-| 小说 | `node <oh-story>/story/scripts/dashboard-server.mjs --root <项目根> [--open]` | 默认 `127.0.0.1:43110`，输出「本机地址」后把 URL 回给作者 |
 | 短剧 | `python <short-drama>/short-drama/scripts/dashboard_server.py --workspace <项目根> [--open\|--detach\|--status\|--stop]` | 支持 `--detach` 常驻、`--status` 查状态、`--stop` 停 |
 | 视频解说 | `python <video-recap>/video-recap/scripts/dashboard.py serve --root <目录>` | 另可 `build` 生成只读 `review.html` |
 

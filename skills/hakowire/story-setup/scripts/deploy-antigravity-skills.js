@@ -11,7 +11,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const KNOWN_SKILLS = Object.freeze([
-  "browser-cdp",
   "story",
   "story-cover",
   "story-deslop",

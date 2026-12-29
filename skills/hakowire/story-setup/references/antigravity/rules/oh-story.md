@@ -20,7 +20,6 @@ Read the selected skill's `SKILL.md` first, then load references as it directs.
 - Publishing preparation (book title, synopsis, platform tags): `story-publish`
 - Ambiguous story intent: `story`
 - Project deployment/update: `story-setup`
-- Reuse an authenticated Chrome session: `browser-cdp`
 
 ## Writing guardrails
 

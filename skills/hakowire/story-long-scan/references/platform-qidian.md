@@ -1,19 +1,19 @@
 # 起点：采集与分析
 
-排行榜默认读手机版页面，不需要 Chrome；读不到才用 Chrome 打开电脑版。书库新书只能用 Chrome，先说明并用 `/browser-cdp` 启动。脚本采的是起点主站，以男频为主；若要看起点女频，说明脚本采不到，请作者贴起点女频的榜单（见 SKILL「作者提供」）。
+（本包不复制浏览器登录态；请手动整理并粘贴公开榜单文本后再进行分析。）
 
 ## 默认命令
 
 ```bash
-node scripts/qidian-rank-scraper.js --type newsign --outdir {outdir}    # 新人签约新书榜
-node scripts/qidian-rank-scraper.js --type yuepiao --outdir {outdir}    # 月票榜
-node scripts/qidian-rank-scraper.js --type hotsales --outdir {outdir}   # 畅销榜
+（已移除浏览器登录态采集脚本；请改用手动粘贴榜单/简介文本或官方公开数据源。）
+（已移除浏览器登录态采集脚本；请改用手动粘贴榜单/简介文本或官方公开数据源。）
+（已移除浏览器登录态采集脚本；请改用手动粘贴榜单/简介文本或官方公开数据源。）
 ```
 
 作者要看新书里在冒头的，再加书库新书：
 
 ```bash
-node scripts/qidian-rank-scraper.js --type library --pages 3 --outdir {outdir}   # 默认 3 页，最多 10
+（已移除浏览器登录态采集脚本；请改用手动粘贴榜单/简介文本或官方公开数据源。）
 ```
 
 书库新书是「男生、连载、30 万字以下、三日内更新」按人气排的前几页，名次即人气排名，会拉低字数中位。跟作者说「起点最近三天还在更新的 30 万字以内新书，按人气取前 3 页，要开浏览器」。
@@ -44,7 +44,7 @@ node scripts/qidian-rank-scraper.js --type library --pages 3 --outdir {outdir}  
 ## 采不到时
 
 - 手机版读取失败后改用 Chrome，若遇到验证码：脚本会停下等你在 Chrome 窗口里手动完成验证，最长 120 秒。告诉作者去 Chrome 里点验证。
-- 文件头「数据质量」标了问题：看「问题摘要」。题材、字数大面积缺失多半是手机版页面改版，先 `/browser-cdp` 启动 Chrome，再加 `--mode cdp` 重采一次。只缺总推荐是手机版榜单不带这一项：题材、字数照用，热度只看有热度的榜；要总推荐再这样重采。
+（本包不复制浏览器登录态；请手动整理并粘贴公开榜单文本后再进行分析。）
 
 ## 分析维度
 

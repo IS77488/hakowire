@@ -3,8 +3,8 @@
 定位：**主编（主模型）编辑/审稿 + 专职写手写正文**。
 - 本模块只给写手发送干净的「系统写作指令 + 本书硬约束/连续性/前情提要/文风/本章细纲」，
   不传任何 tool schema，彻底避免小参数量本地模型跳过工具调用或编造复盘报告。
-- 默认从当前 Hermes profile（或其主 home）的 ``config.yaml`` 与 ``.env`` 解析 ``localwriter``，
-  也支持传入其他已配置的 OpenAI 兼容 provider。
+- 默认通过 Hermes 托管的 profile 作用域客户端（``agent.auxiliary_client.call_llm``）调用配置的写手 provider，
+  本模块不直接读取 ``.env`` 或任何凭据文件。
 - 返回纯正文 JSON，定稿落盘与账本结算始终由主编调用 ``hakowire_workspace`` 完成。
 """
 
@@ -12,12 +12,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import os
 import re
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -72,71 +68,12 @@ def _sibling(name: str):
     return module
 
 
-def _dotenv(home: Path) -> dict[str, str]:
-    env_path = home / ".env"
-    values: dict[str, str] = {}
-    try:
-        text = env_path.read_text(encoding="utf-8-sig", errors="replace")
-    except OSError:
-        return values
-    for line in text.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        values[key.strip()] = value.strip().strip('"').strip("'")
-    return values
-
-
-def _config_homes() -> list[Path]:
-    """按优先级返回候选 Hermes home（当前 profile 优先，主 home 兜底）。"""
-    state = _sibling("hakowire_state")
-    base_home = Path(state.boards.hermes_home()).expanduser()
-    profile = (os.environ.get("HERMES_PROFILE") or "").strip()
-    homes: list[Path] = []
-    if profile and profile != "default" and base_home.parts[-2:] != ("profiles", profile):
-        homes.append(base_home / "profiles" / profile)
-    homes.append(base_home)
-    if len(base_home.parts) >= 2 and base_home.parts[-2] == "profiles":
-        homes.append(base_home.parent.parent)
-    unique: list[Path] = []
-    seen: set[str] = set()
-    for path in homes:
-        key = str(path.resolve()) if path.exists() else str(path)
-        if key not in seen:
-            seen.add(key)
-            unique.append(path)
-    return unique
-
-
-def _is_loopback(url: str) -> bool:
-    host = (urllib.parse.urlparse(url).hostname or "").lower()
-    return host in ("localhost", "::1") or host.startswith("127.")
-
-
 def _sanitize_error(text: str, secret: str = "") -> str:
     cleaned = " ".join(str(text or "").split())
     if secret and secret != "local":
         cleaned = cleaned.replace(secret, "***")
     cleaned = re.sub(r"(?i)bearer\s+\S+", "Bearer ***", cleaned)
     return cleaned[:240]
-
-
-def _resolve_key(conf: dict[str, Any], homes: list[Path]) -> str:
-    key = str(conf.get("api_key") or "").strip()
-    if key:
-        return key
-    env_name = str(conf.get("key_env") or "").strip()
-    if not env_name:
-        return ""
-    env_val = str(os.environ.get(env_name) or "").strip()
-    if env_val:
-        return env_val
-    for home in homes:
-        val = _dotenv(home).get(env_name, "").strip()
-        if val:
-            return val
-    return ""
 
 
 def _pick_model(conf: dict[str, Any], override: str = "") -> str:
@@ -155,58 +92,27 @@ def _pick_model(conf: dict[str, Any], override: str = "") -> str:
     return ""
 
 
-def resolve_writer_target(provider_id: str = DEFAULT_PROVIDER, model: str = "") -> dict[str, Any]:
-    """从 Hermes config.yaml 与 .env 解析专职写手连接信息。"""
-    pid = str(provider_id or DEFAULT_PROVIDER).strip() or DEFAULT_PROVIDER
+def _load_hermes_config_readonly() -> dict[str, Any]:
+    """Read non-secret provider metadata through Hermes's profile-scoped config loader."""
     try:
-        import yaml
-    except ImportError as exc:
-        raise ValueError("缺少 PyYAML，无法读取 config.yaml 中的写手 provider 配置") from exc
+        from hermes_cli.config import load_config_readonly  # type: ignore
+        cfg = load_config_readonly()
+        return cfg if isinstance(cfg, dict) else {}
+    except Exception:
+        return {}
 
-    homes = _config_homes()
-    found_conf: dict[str, Any] | None = None
-    found_home: Path | None = None
-    for home in homes:
-        cfg_path = home / "config.yaml"
-        if not cfg_path.is_file():
-            continue
-        try:
-            config = yaml.safe_load(cfg_path.read_text(encoding="utf-8-sig"))
-        except (OSError, yaml.YAMLError):
-            continue
-        providers = config.get("providers") if isinstance(config, dict) else None
-        if isinstance(providers, dict) and isinstance(providers.get(pid), dict):
-            found_conf = providers[pid]
-            found_home = home
-            break
 
-    if found_conf is None:
-        checked = "、".join(str(home / "config.yaml") for home in homes)
-        raise ValueError(f"未在 config.yaml 中找到写手 provider {pid!r}（已检查：{checked}）")
-
-    base_url = str(found_conf.get("base_url") or "").strip()
-    if not base_url:
-        raise ValueError(f"写手 provider {pid!r} 缺少 base_url")
-
-    picked_model = _pick_model(found_conf, model)
-    if not picked_model:
-        raise ValueError(f"写手 provider {pid!r} 缺少可用 model")
-
-    key = _resolve_key(found_conf, homes)
-    if not key:
-        if _is_loopback(base_url):
-            key = "local"
-        else:
-            env_name = str(found_conf.get("key_env") or "").strip() or "api_key"
-            raise ValueError(f"写手 provider {pid!r} 为非本机地址，缺少可用密钥（{env_name}）")
-
+def resolve_writer_target(provider_id: str = DEFAULT_PROVIDER, model: str = "") -> dict[str, Any]:
+    """Resolve non-secret writer provider/model metadata for Hermes-managed calls."""
+    pid = str(provider_id or DEFAULT_PROVIDER).strip() or DEFAULT_PROVIDER
+    config = _load_hermes_config_readonly()
+    providers = config.get("providers") if isinstance(config, dict) else None
+    found_conf = providers.get(pid) if isinstance(providers, dict) and isinstance(providers.get(pid), dict) else {}
+    picked_model = _pick_model(found_conf, model) if found_conf else str(model or "").strip()
     return {
         "id": pid,
         "label": str(found_conf.get("name") or pid),
-        "base_url": base_url,
         "model": picked_model,
-        "home": str(found_home) if found_home else "",
-        "_key": key,
     }
 
 
@@ -336,62 +242,32 @@ def call_writer(
     max_tokens: int = DEFAULT_MAX_TOKENS,
     timeout: int = DEFAULT_TIMEOUT,
 ) -> str:
-    """直连 OpenAI 兼容 /chat/completions 生成纯文本（刻意不传 tools）。"""
+    """Delegate writer generation to Hermes's profile-scoped ``agent.auxiliary_client.call_llm``."""
     temp = max(0.1, min(1.3, float(temperature)))
     tokens = max(256, min(8192, int(max_tokens)))
-    key = str(target.get("_key") or "")
-    url = str(target["base_url"]).rstrip("/") + "/chat/completions"
-
-    payload = json.dumps({
-        "model": target["model"],
-        "stream": False,
-        "temperature": temp,
-        "max_tokens": tokens,
-        "messages": messages,
-    }, ensure_ascii=False).encode("utf-8")
-
-    headers = {"Content-Type": "application/json"}
-    if key:
-        headers["Authorization"] = f"Bearer {key}"
-    req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
-    opener = (
-        urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        if _is_loopback(url)
-        else urllib.request.build_opener()
-    )
+    try:
+        from agent.auxiliary_client import call_llm, extract_content_or_reasoning  # type: ignore
+    except ImportError as exc:
+        raise RuntimeError("当前环境未提供 Hermes 托管模型客户端（agent.auxiliary_client）") from exc
 
     try:
-        with opener.open(req, timeout=timeout) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as exc:
-        body = ""
-        try:
-            body = exc.read(400).decode("utf-8", errors="replace")
-        except Exception:  # noqa: BLE001
-            pass
-        snippet = _sanitize_error(body, key)
-        detail = f"写手服务（{target['id']}）返回 HTTP {exc.code}"
-        if snippet:
-            detail += f"：{snippet}"
-        raise RuntimeError(detail) from exc
+        resp = call_llm(
+            task="hakowire_draft",
+            provider=target.get("id") or None,
+            model=target.get("model") or None,
+            messages=messages,
+            temperature=temp,
+            max_tokens=tokens,
+            timeout=float(timeout),
+        )
+        content = extract_content_or_reasoning(resp)
     except Exception as exc:  # noqa: BLE001
-        reason = _sanitize_error(f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__, key)
-        raise RuntimeError(f"写手服务（{target['id']}）调用失败：{reason}") from exc
-
-    try:
-        data = json.loads(raw)
-    except ValueError as exc:
-        raise RuntimeError(f"写手服务（{target['id']}）返回的不是合法 JSON：{exc}") from exc
-
-    choice = (data.get("choices") or [{}])[0] or {}
-    msg = choice.get("message") or {}
-    content = msg.get("content")
-    if not isinstance(content, str):
-        raise RuntimeError(f"写手服务（{target['id']}）回复中没有文本内容")
+        reason = _sanitize_error(f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__)
+        raise RuntimeError(f"写手服务（{target.get('id') or 'auto'}）调用失败：{reason}") from exc
 
     prose = strip_thinking(content)
     if not prose:
-        raise RuntimeError(f"写手服务（{target['id']}）返回了空正文")
+        raise RuntimeError(f"写手服务（{target.get('id') or 'auto'}）返回了空正文")
     return prose
 
 

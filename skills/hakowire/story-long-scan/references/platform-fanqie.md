@@ -1,20 +1,20 @@
 # 番茄：采集与分析
 
-先用 `/browser-cdp` 启动 Chrome。
+（本包不复制浏览器登录态；请手动整理并粘贴公开榜单文本后再进行分析。）
 
 ## 默认命令
 
 `--channel` 按 Phase 1 的频道取：1=男频、0=女频、all=男女都采。
 
 ```bash
-node scripts/fanqie-rank-scraper.js --channel all --type 2 --outdir {outdir}   # 男女频阅读榜
+（已移除浏览器登录态采集脚本；请改用手动粘贴榜单/简介文本或官方公开数据源。）
 ```
 
 作者要看新书里在冒头的，再加新书榜和书库「最热」：
 
 ```bash
-node scripts/fanqie-rank-scraper.js --channel all --type 1 --outdir {outdir}             # 男女频新书榜
-node scripts/fanqie-rank-scraper.js --source library --channel all --outdir {outdir}     # 书库：连载中、30 万字以下，男女各前 3 页
+（已移除浏览器登录态采集脚本；请改用手动粘贴榜单/简介文本或官方公开数据源。）
+（已移除浏览器登录态采集脚本；请改用手动粘贴榜单/简介文本或官方公开数据源。）
 ```
 
 ## 可选参数
@@ -30,7 +30,6 @@ node scripts/fanqie-rank-scraper.js --source library --channel all --outdir {out
 
 ## 采不到时
 
-文件头「数据质量」标 `[标题解析异常]`（书名多为 `（标题待解析）`）：多半是被登录或验证页拦住，或页面改版。在已登录的 Chrome 里手动打开任一 `https://fanqienovel.com/page/{bookId}`，确认页面正常、不是验证页；报 `CDP 无响应` 就按 browser-cdp 重新启动 Chrome。确认正常后重采。
 
 ## 分析维度
 

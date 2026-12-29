@@ -66,23 +66,40 @@ MAX_FILE_BYTES = 2 * 1024 * 1024
 
 
 def _home() -> Path:
-    return state.boards.hermes_home()
+    base = state.boards.hermes_home()
+    profile = _active_profile()
+    if profile and base.parts[-2:] != ("profiles", profile):
+        candidate = base / "profiles" / profile
+        if candidate.exists():
+            return candidate
+    return base
+
+
+def _active_profile() -> str:
+    raw = (os.environ.get("HERMES_PROFILE") or "").strip()
+    if not raw or raw.lower() == "default":
+        return ""
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", raw).strip("._-")
+    return safe if safe and safe.lower() != "default" else ""
 
 
 def resolve_workspaces_root(docs_dir: Path | None = None) -> tuple[Path, str]:
-    """Resolve the workbench root directory without silently merging legacy data.
+    """Resolve the profile-isolated workbench root directory.
 
     Returns ``(path, mode)`` where mode is one of:
     - ``"override"``: explicit ``HAKOWIRE_WORKSPACES_DIR`` env var
-    - ``"new"``: fresh install or only ``hakowire-workspaces`` exists
-    - ``"legacy"``: only legacy ``ink-workspaces`` exists (reused as-is)
+    - ``"profile"``: non-default ``HERMES_PROFILE`` isolated under ``profiles/<profile>``
+    - ``"new"``: fresh install or only ``hakowire-workspaces`` exists (default profile)
+    - ``"legacy"``: only legacy ``ink-workspaces`` exists (default profile, reused as-is)
     - ``"both"``: both directories exist; caller must ask user which to use
     """
-    import os
     override = (os.environ.get("HAKOWIRE_WORKSPACES_DIR") or "").strip()
     if override:
         return Path(override).expanduser(), "override"
     docs = docs_dir if docs_dir is not None else (Path.home() / "Documents")
+    profile = _active_profile()
+    if profile:
+        return docs / "hakowire-workspaces" / "profiles" / profile, "profile"
     new_root = docs / "hakowire-workspaces"
     legacy_root = docs / "ink-workspaces"
     new_exists = new_root.exists()
@@ -436,58 +453,23 @@ def board_note(book: str, text: str, section: str = "", *,
         return False
 
 
-_DOTENV_CACHE: dict[str, str] | None = None
-_DOTENV_META: tuple[str, int, int] | None = None
-
-
-def _dotenv() -> dict[str, str]:
-    """~/.hermes/.env 的键值（key_env 指向的密钥可能只在这里，不在进程环境里），按文件指纹自动刷新。"""
-    env_path = _home() / ".env"
+def _load_hermes_config_readonly() -> dict[str, Any]:
+    """Read non-secret provider metadata through Hermes's profile-scoped config loader."""
     try:
-        info = env_path.stat()
-        meta = (str(env_path), info.st_mtime_ns, info.st_size)
-    except OSError:
-        meta = (str(env_path), -1, -1)
-    cached = globals().get("_DOTENV_CACHE")
-    if cached is not None and globals().get("_DOTENV_META") == meta:
-        return cached
-    values: dict[str, str] = {}
-    if meta[1] >= 0:
-        try:
-            text = env_path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            text = ""
-        for line in text.splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, _, value = line.partition("=")
-            values[key.strip()] = value.strip().strip('"').strip("'")
-    globals()["_DOTENV_CACHE"] = values
-    globals()["_DOTENV_META"] = meta
-    return values
+        from hermes_cli.config import load_config_readonly  # type: ignore
+        cfg = load_config_readonly()
+        return cfg if isinstance(cfg, dict) else {}
+    except Exception:
+        return {}
 
 
 def _provider_targets() -> list[dict[str, Any]]:
-    """config.yaml 里能直连的 provider（有 base_url，且 key 能解析出来）。
+    """Return non-secret provider IDs/models registered in the active Hermes profile.
 
-    网关的 /v1/chat/completions 不认请求里的 model（实测总走默认），所以「辅助模型」
-    只能绕开网关直连 provider。这里只列真的能连的，免得给出假选项。
+    All authentication and requests are delegated to Hermes's managed
+    ``agent.auxiliary_client.call_llm``; this plugin never reads ``.env`` or API keys.
     """
-    cfg = _home() / "config.yaml"
-    try:
-        text = cfg.read_text(encoding="utf-8")
-    except OSError:
-        return []
-
-    try:
-        import yaml
-    except ImportError:
-        return []  # 无 PyYAML 的精简环境仍可使用网关默认模型
-    try:
-        config = yaml.safe_load(text)
-    except yaml.YAMLError:
-        return []
+    config = _load_hermes_config_readonly()
     providers = config.get("providers") if isinstance(config, dict) else None
     if not isinstance(providers, dict):
         return []
@@ -495,15 +477,6 @@ def _provider_targets() -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for pid, conf in providers.items():
         if not isinstance(pid, str) or not isinstance(conf, dict):
-            continue
-        base = conf.get("base_url")
-        if not base:
-            continue
-        key = conf.get("api_key") or ""
-        if not key and conf.get("key_env"):
-            env_name = conf["key_env"]
-            key = os.environ.get(env_name) or _dotenv().get(env_name, "")
-        if not key:
             continue
         default_model = conf.get("model") or ""
         raw_models = conf.get("models")
@@ -513,24 +486,19 @@ def _provider_targets() -> list[dict[str, Any]]:
         models = list(dict.fromkeys(name for name in [default_model, *listed] if isinstance(name, str) and name))
         if not models:
             continue
-        default_model = models[0]
         out.append({
             "id": pid,
             "label": conf.get("name") or pid,
-            "base_url": base,
-            "model": default_model,
+            "model": models[0],
             "models": models,
-            "_key": key,
         })
     return out
 
 
 @router.get("/aux-models")
 def aux_models() -> dict:
-    """辅助模型候选：config.yaml 里可直连的 provider + 它们的默认模型。"""
-    targets = _provider_targets()
-    return {"providers": [{k: v for k, v in item.items() if k not in ("base_url", "_key")}
-                          for item in targets]}
+    """辅助模型候选：当前 Hermes profile 中已配置的 provider 与模型列表。"""
+    return {"providers": _provider_targets()}
 
 
 @router.get("/writer-model")
@@ -549,20 +517,9 @@ def set_writer_model(body: dict = Body(...)) -> dict:
     if provider:
         allowed = {item["id"] for item in _provider_targets()}
         if provider not in allowed:
-            raise HTTPException(status_code=400, detail="所选写手服务不可直连")
+            raise HTTPException(status_code=400, detail="所选写手服务未在当前 Hermes profile 中配置")
     saved = drafter.save_writer_config(provider, model, _root())
     return {"ok": True, **saved, "default_provider": drafter.DEFAULT_PROVIDER}
-
-
-def _is_loopback(url: str) -> bool:
-    host = (urllib.parse.urlparse(url).hostname or "").lower()
-    return host in ("localhost", "::1") or host.startswith("127.")
-
-
-def _opener_for(url: str):
-    if _is_loopback(url):
-        return urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    return urllib.request.build_opener()
 
 
 def _sanitize_error(text: str, secret: str = "") -> str:
@@ -575,40 +532,33 @@ def _sanitize_error(text: str, secret: str = "") -> str:
 
 def _direct_chat(provider_id: str, model: str, system: str, user: str,
                  max_tokens: int) -> dict[str, Any]:
-    target = next((item for item in _provider_targets() if item["id"] == provider_id), None)
-    if target is None:
-        raise HTTPException(status_code=404, detail=f"provider {provider_id!r} 不可直连")
-    key = target.get("_key") or ""
-    if not key:
-        raise HTTPException(status_code=404, detail=f"provider {provider_id!r} 没有可用 key")
-
-    payload = json.dumps({
-        "model": model or target["model"],
-        "stream": False,
-        "temperature": 0.2,
-        "max_tokens": max_tokens,
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-    }).encode("utf-8")
-    url = target["base_url"].rstrip("/") + "/chat/completions"
-    req = urllib.request.Request(
-        url, data=payload,
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
-    opener = _opener_for(url)
+    """Run a profile-scoped auxiliary LLM request through Hermes's managed client."""
     try:
-        with opener.open(req, timeout=240) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        body_bytes = b""
-        try:
-            body_bytes = exc.read(200)
-        except Exception:
-            pass
-        snippet = _sanitize_error(body_bytes.decode("utf-8", errors="replace"), key)
-        detail = f"所选辅助模型（{provider_id}）返回 HTTP {exc.code}"
-        if snippet:
-            detail += f"：{snippet}"
-        raise HTTPException(status_code=502, detail=f"{detail}。请检查模型配置，或手动选择默认模型重试。") from exc
-    text = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        from agent.auxiliary_client import call_llm, extract_content_or_reasoning  # type: ignore
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail="当前环境未提供 Hermes 托管模型客户端（agent.auxiliary_client）") from exc
+
+    chosen_provider = (provider_id or "").strip() or "auto"
+    chosen_model = (model or "").strip() or None
+    try:
+        resp = call_llm(
+            task="hakowire_aux",
+            provider=chosen_provider,
+            model=chosen_model,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            temperature=0.2,
+            max_tokens=max_tokens,
+            timeout=240.0,
+        )
+        text = extract_content_or_reasoning(resp)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        detail = _sanitize_error(f"{type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=502, detail=f"Hermes 托管模型调用失败（{chosen_provider}）：{detail}") from exc
     return _parse_json_block(text)
 
 
@@ -627,50 +577,22 @@ def _parse_json_block(text: str) -> dict[str, Any]:
 
 
 def _llm_json(system: str, user: str, max_tokens: int = 1400, model: str = "") -> dict[str, Any]:
-    """按用户选中的服务调用一次。失败时保留原结果，不把书稿自动发给别的模型。"""
+    """按用户选中的服务调用一次（经由 Hermes 托管客户端）。失败时保留原结果。"""
     wanted = (model or "").strip()
     if "|" in wanted:
         provider_id, _, model_name = wanted.partition("|")
-        try:
-            return _direct_chat(provider_id, model_name, system, user, max_tokens)
-        except HTTPException:
-            raise
-        except Exception as exc:
-            reason = _sanitize_error(f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__)
-            raise HTTPException(
-                status_code=502,
-                detail=f"所选辅助模型调用失败（{reason}）。请检查模型配置，或手动选择默认模型重试。",
-            ) from exc
-    base, key, default_model = _gateway()
-    return _llm_json_once(base, key, default_model, system, user, max_tokens)
-
-
-def _llm_json_once(base: str, key: str, model: str, system: str, user: str,
-                   max_tokens: int) -> dict[str, Any]:
-    payload = json.dumps({
-        "model": model,
-        "stream": False,
-        "temperature": 0.2,
-        "max_tokens": max_tokens,
-        "messages": [{"role": "system", "content": system},
-                     {"role": "user", "content": user}],
-    }).encode("utf-8")
-    url = f"{base}/v1/chat/completions"
-    req = urllib.request.Request(
-        url, data=payload,
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
-    )
-    opener = _opener_for(url)
+    else:
+        provider_id, model_name = "auto", wanted
     try:
-        with opener.open(req, timeout=240) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        raise HTTPException(status_code=502, detail=f"gateway {exc.code}: {exc.read()[:200]!r}") from exc
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=502, detail=f"gateway unreachable: {exc}") from exc
-
-    text = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-    return _parse_json_block(text)
+        return _direct_chat(provider_id, model_name, system, user, max_tokens)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        reason = _sanitize_error(f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__)
+        raise HTTPException(
+            status_code=502,
+            detail=f"Hermes 托管模型调用失败（{reason}）。请检查模型配置，或手动选择默认模型重试。",
+        ) from exc
 
 
 def _chapter_file(book: Path, chapter: int, selected: str = "") -> Path:
@@ -1284,125 +1206,6 @@ def extract_style(body: dict = Body(...)) -> dict:
 
     _state_call(state.record_analysis, folder, state.STYLE_JSON, data, validate=verify_chapters)
     return {"ok": True, **data}
-
-
-def _gateway() -> tuple[str, str, str]:
-    """(base_url, key, model) from the running Hermes config.
-
-    yaml is optional here (the tool interpreter does not always ship it), so the
-    api_server block is also read with a small line scan — without a key every
-    call comes back 401.
-    """
-    cfg_path = _home() / "config.yaml"
-    base = "http://127.0.0.1:8642"
-    key = ""
-    model = "hermes-agent"
-    text = ""
-    try:
-        text = cfg_path.read_text(encoding="utf-8")
-    except OSError:
-        text = ""
-
-    if text:
-        try:
-            import yaml  # type: ignore
-
-            cfg = yaml.safe_load(text) or {}
-            extra = ((cfg.get("platforms") or {}).get("api_server") or {}).get("extra") or {}
-            host = extra.get("host") or "127.0.0.1"
-            port = extra.get("port") or 8642
-            base = f"http://{host}:{port}"
-            key = str(extra.get("key") or "")
-            configured = cfg.get("model") or {}
-            name = (configured.get("default") or configured.get("name")) if isinstance(configured, dict) else configured
-            if isinstance(name, str) and name:
-                model = name
-        except Exception:
-            pass  # PyYAML 可选，保留旧版纯文本配置的兼容逻辑
-
-        if not key:
-            # Fallback: find `api_server:` then the first `key:`/`port:` inside it.
-            lines = text.splitlines()
-            inside = False
-            indent = 0
-            for line in lines:
-                stripped = line.strip()
-                if not inside and stripped.startswith("api_server:"):
-                    inside = True
-                    indent = len(line) - len(line.lstrip())
-                    continue
-                if inside:
-                    current = len(line) - len(line.lstrip())
-                    if stripped and current <= indent:
-                        break
-                    if stripped.startswith("key:") and not key:
-                        key = stripped.split("key:", 1)[1].strip().strip('"').strip("'")
-                    elif stripped.startswith("port:") and "8642" in base:
-                        port_text = stripped.split("port:", 1)[1].strip().strip('"').strip("'")
-                        if port_text.isdigit():
-                            base = f"http://127.0.0.1:{port_text}"
-
-    return base, key, model
-
-
-@router.post("/chat", deprecated=True)
-def chat(body: dict = Body(...)) -> dict:
-    prompt = str(body.get("prompt") or "").strip()
-    if not prompt:
-        raise HTTPException(status_code=400, detail="empty prompt")
-
-    ws = str(body.get("ws") or "novel")
-    path = str(body.get("path") or "")
-    book_ref = str(body.get("book") or "") or (path.replace("\\", "/").split("/")[0] if path else "")
-    context = ""
-    if path:
-        try:
-            base = _workspace(ws)
-            target = _safe(base, path)
-            if target.is_file():
-                context = target.read_text(encoding="utf-8", errors="replace")[:8000]
-        except HTTPException:
-            context = ""
-
-    system = (
-        "你是 Hakowire 写作台里的写作助手。工作区是本地 markdown 项目，"
-        "你的回答会直接显示在写作台右侧。要改文件时，用 ```file:相对路径 代码块 给出完整新内容，"
-        "写作台会把它展示成可一键应用的改动。保持简洁，不要客套。"
-    )
-    if context:
-        system += f"\n\n当前打开的文件（{path}）：\n```\n{context}\n```"
-    board_text = state.boards.context(whiteboards(book_ref))
-    if board_text:
-        system += "\n\n写作参考（来自白板：人物关系、卷结构、伏笔，以它为准）：\n" + board_text
-
-    base, key, model = _gateway()
-    payload = json.dumps({
-        "model": model,
-        "stream": False,
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": prompt},
-        ],
-    }).encode("utf-8")
-
-    url = f"{base}/v1/chat/completions"
-    req = urllib.request.Request(
-        url,
-        data=payload,
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
-    )
-    started = time.time()
-    try:
-        opener = _opener_for(url)
-        with opener.open(req, timeout=300) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        raise HTTPException(status_code=502, detail=f"gateway {exc.code}: {exc.read()[:300]!r}")
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=502, detail=f"gateway unreachable: {exc}")
-
-    text = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-    return {"reply": text, "model": data.get("model") or model, "elapsed": round(time.time() - started, 1)}
 
 
 # ── 参考小说库：拆解出来的素材 ──────────────────────────────────────────────

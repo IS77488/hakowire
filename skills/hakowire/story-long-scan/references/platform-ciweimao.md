@@ -1,12 +1,12 @@
 # 刺猬猫：采集与分析
 
-先用 `/browser-cdp` 启动 Chrome。刺猬猫是小平台，每榜只有前 10 本；同方向不足 10 本，聚合标为样本少。
+（本包不复制浏览器登录态；请手动整理并粘贴公开榜单文本后再进行分析。）
 
 ## 默认命令
 
 ```bash
-node scripts/ciweimao-rank-scraper.js --type monthly --outdir {outdir}    # 月票榜
-node scripts/ciweimao-rank-scraper.js --type subscribe --outdir {outdir}  # 订阅榜
+（已移除浏览器登录态采集脚本；请改用手动粘贴榜单/简介文本或官方公开数据源。）
+（已移除浏览器登录态采集脚本；请改用手动粘贴榜单/简介文本或官方公开数据源。）
 ```
 
 作者要看新书里在冒头的，再加新书榜：`--type newbook`。

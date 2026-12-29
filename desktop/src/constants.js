@@ -17,7 +17,6 @@ const WORKBENCHES = [
 
 // 和 skills/hakowire/ 下实际注册的技能保持一致。
 const HAKOWIRE_SKILLS = [
-  { name: "browser-cdp", label: "browser-cdp · 浏览器 CDP 控制" },
   { name: "story", label: "story · 网络小说工具箱主入口" },
   { name: "story-cover", label: "story-cover · 小说封面生成与提示词设计" },
   { name: "story-deslop", label: "story-deslop · 网文去AI味" },

@@ -4,7 +4,7 @@
 
 Hakowire 是 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 桌面端的长篇小说写作插件。左侧管理书目、章节与素材，中间编辑 Markdown，右侧与 Hermes 对话。写完一章后，用连续性账本和摘要记录发生了什么，方便下一章接着写。
 
-**1.0.0** · 插件 ID `hakowire` · MIT · [给 Hermes 的使用说明](docs/hermes-guide.md) · [更新记录](CHANGELOG.md)
+**1.0.1** · 插件 ID `hakowire` · MIT · [给 Hermes 的使用说明](docs/hermes-guide.md) · [更新记录](CHANGELOG.md)
 
 ### 第一次试写
 
@@ -13,7 +13,7 @@ Hakowire 是 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 桌面
 3. 编辑后用 `Ctrl+S` 或 `⌘S` 保存。切换文件会在窗口内保留草稿，刷新或退出前务必保存所有带圆点的文件。
 4. 如果 Hermes 同时改了正文，先比较磁盘稿和草稿。可把草稿另存到 `草稿/`，再决定保留哪份。用「历史」查看差异或恢复旧稿。
 
-> 当前只实现小说工作台。短剧、互动游戏和视频解说位于 `skills/_reserved/`，保留源码，未注册。详见[预留窗口](#预留窗口另外三个工作区)。
+> 当前发布包仅包含小说工作台（13 个技能），已移除未启用的预留包、浏览器登录态脚本与独立 HTTP 服务。
 
 ![写作台布局示意，截图来自早期版本](assets/screenshot-workbench.png)
 
@@ -93,33 +93,19 @@ API key 只在服务端读取，不下发到页面。未选择辅助模型时使
 | 模型调用 | 对话与辅助模型都由**服务端**发起；API key 从 `config.yaml` 读取，页面拿不到。辅助模型只连你自己配置的 `base_url` |
 | 文稿去向 | 使用对话、审校、节奏、文风、卷摘要和素材拆解时，相关文本可能发往所配置的模型服务并产生费用 |
 
-## 预留窗口：另外三个工作区
+## 范围与更新
 
-上游有四个工作区，本插件**只实现了小说**。剩下三个留了接入位置，代码里没有删干净也没有藏起来 ——
-想接的话按下面四处改，或者直接提 PR。
+本插件**只打包并注册小说工作台**（`skills/hakowire/`，13 个技能）。未使用的非小说技能包、浏览器登录态/CDP 脚本及独立未鉴权 HTTP 服务均已从安装包中移除。
 
-| 工作区 | 技能包 | 状态 |
-|---|---|---|
-| 小说 | `skills/hakowire/`（14 个） | ✅ **已实现并注册** |
-| 短剧 | `skills/_reserved/short-drama/`（12 个） | ⬜ 预留：技能包在，未注册、无界面 |
-| 互动游戏 | `skills/_reserved/novel-to-game/`（5 个） | ⬜ 预留：技能包在，未注册、无界面 |
-| 视频解说 | `skills/_reserved/video-recap/`（2 个） | ⬜ 预留：技能包在，未注册、无界面 |
+### 更新插件
 
-三个预留包原样放在 `skills/_reserved/`，`_register_skills()` 只遍历 `PACKS`（当前只有 `hakowire`），
-所以它们不会出现在 `hakowire:*` 技能列表里，也没有对应的命令和界面。
+请使用 Hermes 官方更新方式：
 
-接入一个工作区要改四处：
+```bash
+hermes plugins update hakowire
+```
 
-1. **技能包**：把 `skills/_reserved/<pack>/` 移到 `skills/<pack>/`（或从上游取最新版），
-   `_register_skills()` 会自动遍历注册成 `hakowire:<技能名>`。
-2. **`__init__.py`**：`PACKS` 加一行 `<pack>: "<中文名>"`，`WORKSPACES` 加 `<pack>`；
-   再 `ctx.register_command("<命令>", _command_handler("<pack>"))`。
-3. **`dashboard/plugin_api.py`**：`WORKSPACES` 加 `<pack>`（文件树、读写、导入都按这个枚举走）。
-4. **`desktop/plugin.js`**：加工作区页卡。现在品牌条下只有三列，切工作区等于换 `workspace` 参数
-   重新拉 `/tree`；`WORKBENCHES` 常量还在，接回来即可。
-
-成本提示：短剧那套自带 dashboard 服务（`scripts/dashboard_server.py`）和无限画布，不是纯 Markdown，
-接入成本比另外两个高。
+或在 Hermes Market 界面点击更新。
 
 **欢迎补充。** 提 PR 时请只带自己的实现，不要直接把上游文件整包拷进来 —— 见下面许可一节。
 

@@ -122,7 +122,6 @@ Claude Code / ZCode 市场改为单一 `oh-story` 插件，当时包含全部 13
    只处理列表中确实存在、marketplace 为 `oh-story-skills` 的以下旧 ID：
 
    ```text
-   browser-cdp@oh-story-skills
    story@oh-story-skills
    story-cover@oh-story-skills
    story-deslop@oh-story-skills

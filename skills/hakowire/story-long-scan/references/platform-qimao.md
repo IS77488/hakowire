@@ -1,20 +1,20 @@
 # 七猫：采集与分析
 
-排行榜先用 `/browser-cdp` 启动 Chrome；书库新书直接请求网页，不用 Chrome。
+（本包不复制浏览器登录态；请手动整理并粘贴公开榜单文本后再进行分析。）
 
 ## 默认命令
 
 `--channel` 按 Phase 1 的频道取：male=男频、female=女频、all=男女都采。
 
 ```bash
-node scripts/qimao-rank-scraper.js --channel all --type hot --period day --outdir {outdir}   # 男女频大热榜日榜
+（已移除浏览器登录态采集脚本；请改用手动粘贴榜单/简介文本或官方公开数据源。）
 ```
 
 作者要看新书里在冒头的，再加新书榜和书库新书：
 
 ```bash
-node scripts/qimao-rank-scraper.js --channel all --type new --outdir {outdir}    # 男女频新书榜
-node scripts/qimao-rank-scraper.js --source library --pages 3 --outdir {outdir}  # 书库新书，前 3 页（最多 10）
+（已移除浏览器登录态采集脚本；请改用手动粘贴榜单/简介文本或官方公开数据源。）
+（已移除浏览器登录态采集脚本；请改用手动粘贴榜单/简介文本或官方公开数据源。）
 ```
 
 书库新书是全部频道「30 万字以下、3 天内更新、连载中」按点击量排的前几页，每页 15 本，脚本自动剔除出版频道及混入全站书库的非网文大类/子类（人文社科/散文/养生/科普/少儿等）；名次即点击排名，没有热度数字，会拉低字数中位，只看题材、字数和标签。跟作者说「七猫最近三天还在更新的 30 万字以内网文新书，按点击取前 3 页」。

@@ -75,7 +75,7 @@ def main() -> int:
         ("provides_hooks", sorted(declared["provides_hooks"]) == sorted(ctx.hooks),
          f"declared={declared['provides_hooks']} registered={ctx.hooks}"),
         ("commands", bool(ctx.commands), f"registered={ctx.commands}"),
-        ("14 个小说包技能", len(set(ctx.skills)) == len(ctx.skills) == 14, f"count={len(ctx.skills)}"),
+        ("13 个小说包技能", len(set(ctx.skills)) == len(ctx.skills) == 13, f"count={len(ctx.skills)}"),
         ("桌面入口", all((PLUGIN_DIR / rel).is_file() for rel in
                        ("desktop/plugin.js", "desktop/workbench.css", "dashboard/manifest.json",
                         "dashboard/plugin_api.py", "assets/AGENTS.template.md")), "缺少运行文件"),

@@ -13,7 +13,7 @@ Hakowire is a long-form novel writing plugin for [Hermes Agent](https://github.c
 3. Save with Ctrl+S or ⌘S. Drafts survive switching files in this window. Save all drafts before refreshing or closing it.
 4. When the file changes elsewhere, compare both versions. Save a separate copy in `草稿/` before choosing which version to keep.
 
-Only the novel workbench is active. The three optional packs are stored in `skills/_reserved/`. See [Reserved slots](#reserved-slots-the-other-three-workbenches).
+Only the novel workbench (13 skills) is shipped in this package. Unused packs, browser login-copying / CDP scripts, and the standalone unauthenticated HTTP server have been removed.
 
 ![Workbench layout from an earlier version](assets/screenshot-workbench.png)
 
@@ -89,33 +89,19 @@ API keys are only read server-side and never sent to the page. The gateway defau
 | Hooks | Use the active book for context. Successful changes to chapters can queue reminders and send optional board progress |
 | Model calls | Chat, review, pacing, style, volume summaries and reference analysis may send manuscript excerpts to the configured model services and incur charges |
 
-## Reserved slots: the other three workbenches
+## Scope and Updates
 
-Upstream has four workbenches; this plugin **implements only the novel one**. The other three keep their
-integration points — nothing was scrubbed or hidden. Change the four places below, or send a PR.
+This plugin **ships only the novel workbench** (`skills/hakowire/`, 13 skills). Unused non-novel packs, browser login-copying / CDP scripts, and the standalone unauthenticated HTTP server have been removed.
 
-| Workbench | Skill pack | Status |
-|---|---|---|
-| Novel | `skills/hakowire/` (14) | ✅ **implemented and registered** |
-| Short drama | `skills/_reserved/short-drama/` (12) | ⬜ reserved: pack present, unregistered, no UI |
-| Interactive game | `skills/_reserved/novel-to-game/` (5) | ⬜ reserved: pack present, unregistered, no UI |
-| Video recap | `skills/_reserved/video-recap/` (2) | ⬜ reserved: pack present, unregistered, no UI |
+### Updating
 
-The three reserved packs sit as-is in `skills/_reserved/`; `_register_skills()` only walks `PACKS`
-(currently `hakowire` alone), so they never appear in the `hakowire:*` skill list and have no command or UI.
+Use Hermes's official plugin update flow:
 
-Four places to wire one up:
+```bash
+hermes plugins update hakowire
+```
 
-1. **Skill pack**: move `skills/_reserved/<pack>/` to `skills/<pack>/` (or take the latest from upstream).
-   `_register_skills()` then registers each as `hakowire:<skill>` automatically.
-2. **`__init__.py`**: add `<pack>: "<label>"` to `PACKS`, add `<pack>` to `WORKSPACES`, and call
-   `ctx.register_command("<command>", _command_handler("<pack>"))`.
-3. **`dashboard/plugin_api.py`**: add `<pack>` to `WORKSPACES` (tree, read/write and import all follow that enum).
-4. **`desktop/plugin.js`**: add a workbench tab. Today the brand bar has three columns; switching workbench is
-   just re-fetching `/tree` with a different `workspace` argument — the `WORKBENCHES` constant is still there.
-
-Cost note: the short-drama pack ships its own dashboard server (`scripts/dashboard_server.py`) and an infinite
-canvas, so it is not plain Markdown and is more expensive to wire up than the other two.
+or update directly from the Hermes Market UI.
 
 **Contributions welcome.** Please bring your own implementation rather than copying upstream files wholesale —
 see the license section below.

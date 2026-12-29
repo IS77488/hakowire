@@ -9,8 +9,12 @@ This repository includes third-party skill assets redistributed under the MIT Li
 - **License**: MIT License
 - **Included paths**:
   - `skills/hakowire/**` (originally located at `skills/ink/**` in earlier `hermes-ink-write` releases; renamed to match the `hakowire` plugin namespace)
-  - `skills/_reserved/**` (retained verbatim, not registered)
-- **Modifications**: Directory rename from `skills/ink/` to `skills/hakowire/` to align with the Hakowire plugin namespace. Original skill content and copyright remain with the upstream author.
+- **Removed upstream paths** (trimmed for Hermes Market security & minimal-package compliance):
+  - `skills/_reserved/**` (unused non-novel packs: `novel-to-game`, `short-drama`, `video-recap`)
+  - `skills/hakowire/browser-cdp/**` (browser login-copying / CDP workflow and helpers)
+  - `skills/hakowire/story/scripts/dashboard-server.mjs` and `skills/hakowire/story/assets/**` (standalone unauthenticated local HTTP server)
+  - `skills/hakowire/story-long-scan/scripts/*` and `skills/hakowire/story-short-scan/scripts/*` CDP rank scrapers (`cdp-utils.js`, `*-scraper.js`)
+- **Modifications**: Directory rename from `skills/ink/` to `skills/hakowire/` to align with the Hakowire plugin namespace, and removal of the paths listed above. Remaining skill content and copyright stay with the upstream author.
 
 ### Upstream License Text
 

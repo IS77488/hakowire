@@ -5,6 +5,7 @@ from __future__ import annotations
 import fnmatch
 import json
 import logging
+import os
 import re
 import sys
 from functools import cache, partial
@@ -105,20 +106,31 @@ DRAFT_TOOL = {
 }
 
 
+def _active_profile() -> str:
+    raw = (os.environ.get("HERMES_PROFILE") or "").strip()
+    if not raw or raw.lower() == "default":
+        return ""
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", raw).strip("._-")
+    return safe if safe and safe.lower() != "default" else ""
+
+
 def resolve_workspaces_root(docs_dir: Path | None = None) -> tuple[Path, str]:
-    """Resolve the workbench root directory without silently merging legacy data.
+    """Resolve the profile-isolated workbench root directory.
 
     Returns ``(path, mode)`` where mode is one of:
     - ``"override"``: explicit ``HAKOWIRE_WORKSPACES_DIR`` env var
-    - ``"new"``: fresh install or only ``hakowire-workspaces`` exists
-    - ``"legacy"``: only legacy ``ink-workspaces`` exists (reused as-is)
+    - ``"profile"``: non-default ``HERMES_PROFILE`` isolated under ``profiles/<profile>``
+    - ``"new"``: fresh install or only ``hakowire-workspaces`` exists (default profile)
+    - ``"legacy"``: only legacy ``ink-workspaces`` exists (default profile, reused as-is)
     - ``"both"``: both directories exist; caller must ask user which to use
     """
-    import os
     override = (os.environ.get("HAKOWIRE_WORKSPACES_DIR") or "").strip()
     if override:
         return Path(override).expanduser(), "override"
     docs = docs_dir if docs_dir is not None else (Path.home() / "Documents")
+    profile = _active_profile()
+    if profile:
+        return docs / "hakowire-workspaces" / "profiles" / profile, "profile"
     new_root = docs / "hakowire-workspaces"
     legacy_root = docs / "ink-workspaces"
     new_exists = new_root.exists()
