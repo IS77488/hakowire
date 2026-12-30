@@ -33,8 +33,9 @@ const HAKOWIRE_SKILLS = [
 ]
 
 const BOOK_SESSIONS_KEY = 'hakowire.book-sessions.v1'
-// 素材库是全局的，自己一条会话；用保留名，避免和真实书名撞。
+// 素材库与漫画分镜独立会话；用保留名，避免和真实书名撞。
 const REFERENCE_SESSION_KEY = '@reference'
+const COMIC_SESSION_KEY = '@comic'
 // 写作台会话默认跟随桌面端当前激活的智能体；右栏「智能体」下拉可以指定一个固定 profile，
 // 选择只记在本机 localStorage（换 profile 就换一条会话）。
 const SESSION_PROFILE_KEY = 'hakowire.session.profile'

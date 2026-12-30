@@ -6,7 +6,7 @@ Hakowire is a long-form novel writing plugin for [Hermes Agent](https://github.c
 
 **1.0.1** · Plugin ID `hakowire` · MIT · [Hermes guide in Chinese](docs/hermes-guide.md) · [Changelog](CHANGELOG.md)
 
-> **Companion Plugin**: [Hakowire Comic](https://github.com/IS77488/hakowire-comic) (standalone 2×2 4-koma and vertical-strip comic storyboard workbench). When installed in the same `HERMES_PROFILE`, it can optionally **read** chapters from this novel workspace for one-click storyboard import without modifying your novel files.
+> **Companion Plugin**: [Hakowire Comic](https://github.com/IS77488/hakowire-comic) (headless extension plugin with no separate sidebar icon; when enabled in the same Hermes Desktop, it unlocks an in-workbench **写作 / 漫画** switcher inside this panel with read-only novel chapter import).
 
 ### Try a chapter
 

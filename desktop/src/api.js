@@ -53,7 +53,7 @@ async function startBookSession(book, cwd, profile) {
     cols: 120,
     cwd,
     source: 'desktop',
-    title: '写作台·' + (book === REFERENCE_SESSION_KEY ? '素材库' : book),
+    title: '写作台·' + (book === REFERENCE_SESSION_KEY ? '素材库' : (book === COMIC_SESSION_KEY ? '漫画分镜' : book)),
     ...owner
   })
   if (!created?.session_id) throw new Error('宿主未返回会话 ID')

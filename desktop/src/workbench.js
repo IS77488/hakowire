@@ -4,6 +4,19 @@ const MAX_CHAT_ATTACH_BYTES = 200 * 1024
 
 function Workbench() {
   const workbench = 'story'
+  const [comicExt, setComicExt] = useState(() => globalThis.__HAKOWIRE_COMIC_EXTENSION__ || null)
+  const [studioView, setStudioView] = useState(() => {
+    if (globalThis.__HAKOWIRE_PENDING_VIEW__ === 'comic' && globalThis.__HAKOWIRE_COMIC_EXTENSION__?.ComicStudio) {
+      delete globalThis.__HAKOWIRE_PENDING_VIEW__
+      return 'comic'
+    }
+    return 'write'
+  })
+  const [comicChatExpanded, setComicChatExpanded] = useState(false)
+  const [comicSideOpen, setComicSideOpen] = useState(true)
+  const [comicInspectorOpen, setComicInspectorOpen] = useState(true)
+  const [comicCtx, setComicCtx] = useState(null)
+  const [comicRefreshTick, setComicRefreshTick] = useState(0)
   const [files, setFiles] = useState([])
   const [editorMode, setEditorMode] = useState('source')
   const [filesOpen, setFilesOpen] = useState(true)
@@ -593,9 +606,43 @@ function Workbench() {
     }
   }, [refEntry, book, workspace, reload])
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return
+    const syncExt = () => {
+      const ext = globalThis.__HAKOWIRE_COMIC_EXTENSION__ || null
+      setComicExt(ext)
+      if (!ext?.ComicStudio) {
+        setStudioView('write')
+      } else if (globalThis.__HAKOWIRE_PENDING_VIEW__ === 'comic') {
+        delete globalThis.__HAKOWIRE_PENDING_VIEW__
+        setStudioView('comic')
+      }
+    }
+    const onOpenComic = () => {
+      const ext = globalThis.__HAKOWIRE_COMIC_EXTENSION__ || null
+      if (ext?.ComicStudio) {
+        delete globalThis.__HAKOWIRE_PENDING_VIEW__
+        setComicExt(ext)
+        setStudioView('comic')
+      }
+    }
+    window.addEventListener('hakowire:comic-extension-change', syncExt)
+    window.addEventListener('hakowire:open-comic', onOpenComic)
+    syncExt()
+    return () => {
+      window.removeEventListener('hakowire:comic-extension-change', syncExt)
+      window.removeEventListener('hakowire:open-comic', onOpenComic)
+    }
+  }, [])
+
+  const isComicView = studioView === 'comic' && Boolean(comicExt?.ComicStudio)
+  const comicLinkedBook = comicCtx?.linked_book || ''
+
   // Each book owns one Hermes session: resume it, then show its history.
-  // 素材库是全局的，用自己那条会话（标题「写作台·素材库」），不依附任何一本书。
-  const sessionOwner = leftView === 'reference' ? REFERENCE_SESSION_KEY : book
+  // 素材库与独立漫画分镜各自使用保留会话名，不依附任何一本书。
+  const sessionOwner = isComicView
+    ? (comicLinkedBook || COMIC_SESSION_KEY)
+    : (leftView === 'reference' ? REFERENCE_SESSION_KEY : book)
   const sessionKey = sessionProfile + '|' + sessionOwner
   const modelKey = 'ink.model.' + (sessionProfile ? sessionProfile + '|' : '') + sessionOwner
   useEffect(() => {
@@ -661,8 +708,8 @@ function Workbench() {
     const connectSession = async () => {
       try {
         const root = rootRef2.current
-        const isReference = sessionOwner === REFERENCE_SESSION_KEY
-        const cwd = root && !isReference ? root + '/' + sessionOwner : (root || undefined)
+        const isSpecialSession = sessionOwner === REFERENCE_SESSION_KEY || sessionOwner === COMIC_SESSION_KEY
+        const cwd = root && !isSpecialSession ? root + '/' + sessionOwner : (root || undefined)
         const record = await ensureBookSession(sessionOwner, cwd, sessionProfile)
         if (id !== sessionEpoch.current) return
         setSessionError(null)
@@ -887,10 +934,23 @@ function Workbench() {
         before = baseline.filter(row => row.role === 'assistant').length
         prevHistoryLen = baseline.length
       } catch { /* fallback to in-memory count */ }
+      let submittedText = prompt
+      if (isComicView) {
+        const ctxLines = ['[Hakowire 漫画视图上下文]']
+        if (comicCtx?.id) {
+          ctxLines.push(`- 当前项目: ${comicCtx.title || comicCtx.id} (id=${comicCtx.id}, layout=${comicCtx.layout || 'grid-2x2'})`)
+          if (comicCtx.selected_panel) ctxLines.push(`- 选中分镜: ${comicCtx.selected_panel}`)
+          if (comicLinkedBook) ctxLines.push(`- 联动小说: 《${comicLinkedBook}》`)
+          else if (book) ctxLines.push(`- 当前打开的小说参考: 《${book}》（当前为独立漫画项目）`)
+        } else if (book) {
+          ctxLines.push(`- 当前打开的小说参考: 《${book}》`)
+        }
+        submittedText = ctxLines.join('\n') + '\n\n' + prompt
+      }
       await host.request('prompt.submit', {
         session_id: sessionId,
         submission_id: 'ink-' + Date.now(),
-        text: prompt
+        text: submittedText
       })
       submitted = true
       let lastActivity = Date.now()
@@ -915,7 +975,8 @@ function Workbench() {
         if (answers.length > before && history.at(-1)?.role === 'assistant'
           && (streamActivityRef.current.done || idleAfterDelta)) {
           setMessages(history)
-          if (sessionOwner === REFERENCE_SESSION_KEY) void loadReference()
+          if (isComicView) setComicRefreshTick(t => t + 1)
+          else if (sessionOwner === REFERENCE_SESSION_KEY) void loadReference()
           else void reload()
           return
         }
@@ -936,7 +997,7 @@ function Workbench() {
         setStreamText('')
       }
     }
-  }, [draft, sending, sessionId, messages, sessionOwner, sessionKey, editChat, reload, loadReference])
+  }, [draft, sending, sessionId, messages, sessionOwner, sessionKey, editChat, reload, loadReference, isComicView, comicCtx, comicLinkedBook, book])
 
   const openBrowse = useCallback(async target => {
     setRefPick(null)
@@ -1302,25 +1363,53 @@ function Workbench() {
     'data-compact': compact ? 'true' : undefined,
     'data-files': showFiles ? 'open' : 'closed',
     'data-chat': showChat ? 'open' : 'closed',
+    'data-view': isComicView ? 'comic' : 'write',
     'data-workbench': workbench,
     children: [
       jsxs('div', {
         className: 'ink-brandbar',
         children: [
-          jsx('span', { className: 'ink-logo', children: hakowireIcon('pen', 16) }),
+          jsx('span', { className: 'ink-logo', children: hakowireIcon(isComicView ? 'comic' : 'pen', 16) }),
           jsxs('span', { className: 'ink-brandname', children: [
             jsx('b', { children: 'Hakowire' }),
-            jsx('i', { children: '长篇小说工作台' })
+            jsx('i', { children: isComicView ? '漫画分镜工作台' : '长篇小说工作台' })
           ] }),
+          comicExt?.ComicStudio ? jsxs('div', {
+            className: 'hw-view-switch',
+            role: 'tablist',
+            'aria-label': '视图切换',
+            children: [
+              jsxs('button', {
+                type: 'button',
+                role: 'tab',
+                'aria-selected': !isComicView,
+                className: !isComicView ? 'active' : '',
+                onClick: () => setStudioView('write'),
+                children: [hakowireIcon('pen', 13), '写作']
+              }),
+              jsxs('button', {
+                type: 'button',
+                role: 'tab',
+                'aria-selected': isComicView,
+                className: isComicView ? 'active' : '',
+                onClick: () => { comicExt.ensureStyle?.(); setStudioView('comic') },
+                children: [hakowireIcon('comic', 13), '漫画']
+              })
+            ]
+          }) : null,
           jsx('span', {
             className: 'ink-brandstatus',
-            children: !project ? '素材库' : book
-              ? book + (selected ? ' · ' + selected.split('/').pop().replace(/\.md$/, '') : '')
-                + ' · ' + wordCount.toLocaleString('zh-Hans-CN') + ' 字'
-              : '未选择书目'
+            children: isComicView
+              ? (comicCtx?.title
+                ? comicCtx.title + ' · ' + (comicCtx.layout === 'grid-2x2' ? '四格' : '条漫') + (comicLinkedBook ? ' · 联动《' + comicLinkedBook + '》' : ' · 独立')
+                : '漫画分镜')
+              : (!project ? '素材库' : book
+                ? book + (selected ? ' · ' + selected.split('/').pop().replace(/\.md$/, '') : '')
+                  + ' · ' + wordCount.toLocaleString('zh-Hans-CN') + ' 字'
+                : '未选择书目')
           }),
           jsx('span', { className: 'ink-brandspacer' }),
-          drafts.length ? jsxs('button', {
+          !isComicView && drafts.length ? jsxs('button', {
             type: 'button', className: 'ink-drafts',
             title: '当前窗口内暂存。关闭窗口前请保存所有草稿。点击定位未保存的文件。',
             disabled: saving || busy,
@@ -1337,19 +1426,36 @@ function Workbench() {
             },
             children: [jsx('i', { className: 'ink-dirty-dot' }), drafts.length + ' 未保存']
           }) : null,
-          jsxs('button', {
+          isComicView ? jsxs('button', {
+            type: 'button', className: 'ink-pane-toggle', 'aria-pressed': comicSideOpen,
+            onClick: () => setComicSideOpen(value => !value),
+            children: [hakowireIcon('files'), '项目']
+          }) : jsxs('button', {
             type: 'button', className: 'ink-pane-toggle', 'aria-pressed': showFiles,
             onClick: () => compact ? setDrawer(showFiles ? '' : 'files') : setFilesOpen(value => !value),
             children: [hakowireIcon('files'), '目录']
           }),
-          jsxs('button', {
+          isComicView ? jsxs('button', {
+            type: 'button', className: 'ink-pane-toggle', 'aria-pressed': comicInspectorOpen,
+            onClick: () => setComicInspectorOpen(value => !value),
+            children: [hakowireIcon('sliders'), '属性']
+          }) : jsxs('button', {
             type: 'button', className: 'ink-pane-toggle', 'aria-pressed': showChat,
             onClick: () => compact ? setDrawer(showChat ? '' : 'chat') : setChatOpen(value => !value),
             children: [hakowireIcon('chat'), '对话']
           })
         ]
       }),
-      jsxs('div', {
+      isComicView
+        ? jsx(comicExt.ComicStudio, {
+            activeBook: book,
+            books,
+            onContextChange: setComicCtx,
+            showSide: comicSideOpen,
+            showInspector: comicInspectorOpen,
+            refreshTick: comicRefreshTick
+          })
+        : jsxs('div', {
       className: 'ink-split-surface',
       'data-open': 'true',
       'data-workbench': workbench,
@@ -1706,7 +1812,7 @@ function Workbench() {
         }),
         jsx('div', {
           className: 'ink-resizer',
-          hidden: compact || !showChat,
+          hidden: isComicView || compact || !showChat,
           style: { gridColumn: 4, gridRow: 2 },
           role: 'separator',
           'aria-orientation': 'vertical',
@@ -1714,9 +1820,9 @@ function Workbench() {
           onMouseDown: startDrag('chat')
         }),
         jsxs('section', {
-          className: 'ink-chat',
-          hidden: !showChat,
-          style: { gridColumn: 5, gridRow: 2 },
+          className: isComicView ? 'ink-chat hw-comic-chat-dock' : 'ink-chat',
+          hidden: isComicView ? false : !showChat,
+          style: isComicView ? undefined : { gridColumn: 5, gridRow: 2 },
           'aria-label': '对话',
           children: [
             compact && showChat ? errorBox : null,
@@ -1724,7 +1830,17 @@ function Workbench() {
               className: 'ink-chat-head',
               children: [
                 jsx('strong', { children: '对话' }),
-                jsx('span', { children: project ? (book || '未选择书目') : '素材库' }),
+                jsx('span', {
+                  children: isComicView
+                    ? (comicLinkedBook ? '漫画分镜 · 联动《' + comicLinkedBook + '》' : '漫画分镜（独立）')
+                    : (project ? (book || '未选择书目') : '素材库')
+                }),
+                isComicView ? jsx('button', {
+                  type: 'button',
+                  className: 'ink-model-picker',
+                  onClick: () => setComicChatExpanded(v => !v),
+                  children: comicChatExpanded ? '收起记录 ▾' : ('展开记录' + (messages.length ? ' (' + messages.length + ')' : '') + ' ▴')
+                }) : null,
                 jsx('div', { style: { flex: 1 } }),
                 jsx('select', {
                   className: 'ink-model-picker',
@@ -1988,16 +2104,18 @@ function Workbench() {
                   : null
               ]
             }),
-            jsx(ChatLog, {
+            (!isComicView || comicChatExpanded) ? jsx(ChatLog, {
               messages,
               sending,
               streamText,
               waited,
               chatRef,
-              emptyHint: '快速开始小说协作',
-              quickPrompts: ['帮我写下一章细纲', '给这段正文去 AI 味', '梳理目前未回收伏笔'],
+              emptyHint: isComicView ? '快速开始漫画分镜协作' : '快速开始小说协作',
+              quickPrompts: isComicView
+                ? ['把第 1 章拆成 4 格分镜', '优化当前格画面提示词', '补一句犀利吐槽气泡']
+                : ['帮我写下一章细纲', '给这段正文去 AI 味', '梳理目前未回收伏笔'],
               onPickPrompt: prompt => editChat(prompt)
-            }),
+            }) : null,
             jsxs('div', {
               className: 'ink-chat-form',
               'data-drag': chatDrag ? 'true' : undefined,
@@ -2014,11 +2132,14 @@ function Workbench() {
               children: [
                 jsx('textarea', {
                   value: draft,
-                  placeholder: '向 Hermes 提问（Ctrl+Enter 发送，可拖入 .md/.txt）',
+                  placeholder: isComicView
+                    ? '向 Hermes 提问漫画分镜 / 画面提示词 / 台词气泡（Ctrl+Enter 发送）'
+                    : '向 Hermes 提问（Ctrl+Enter 发送，可拖入 .md/.txt）',
                   onChange: event => editChat(event.target.value),
                   onKeyDown: event => {
                     if (event.key === 'Enter' && !event.nativeEvent?.isComposing && (event.ctrlKey || event.metaKey)) {
                       event.preventDefault()
+                      if (isComicView) setComicChatExpanded(true)
                       void send()
                     }
                   }
@@ -2026,7 +2147,7 @@ function Workbench() {
                 jsxs('div', {
                   className: 'ink-chat-actions',
                   children: [
-                    jsx('span', { className: 'ink-chat-kbd', children: 'Ctrl+Enter 发送' }),
+                    !isComicView ? jsx('span', { className: 'ink-chat-kbd', children: 'Ctrl+Enter 发送' }) : null,
                     jsx('input', {
                       ref: chatFileInputRef,
                       type: 'file',
@@ -2048,7 +2169,7 @@ function Workbench() {
                       type: 'button',
                       className: 'ink-chat-send',
                       disabled: sending || !draft.trim() || !sessionId,
-                      onClick: () => void send(),
+                      onClick: () => { if (isComicView) setComicChatExpanded(true); void send() },
                       children: [hakowireIcon('send', 13), sending ? '…' : '发送']
                     })
                   ]

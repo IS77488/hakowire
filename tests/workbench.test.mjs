@@ -1148,3 +1148,140 @@ test('H3: register(ctx) 捕获 ctx.rest 并优先于 host.rest / bridge / fetch�
   assert.deepEqual(await api('/books', { method: 'POST', body: { a: 1 } }), { via: 'host.rest' })
   assert.deepEqual(calls[1], ['host.rest', '/books', { method: 'POST', body: { a: 1 } }])
 })
+
+test('Workbench 动态托管无头 hakowire-comic 扩展：默认纯小说，挂载后解锁写作/漫画切换，卸载自动回退', async () => {
+  const findNodes = (node, pred, out = []) => {
+    if (!node || typeof node !== 'object') return out
+    if (Array.isArray(node)) { for (const x of node) findNodes(x, pred, out); return out }
+    if (pred(node)) out.push(node)
+    if (node.props?.children !== undefined) findNodes(node.props.children, pred, out)
+    return out
+  }
+  const noop = () => {}
+  const slots = []
+  const effectDeps = []
+  const cleanups = []
+  const pendingEffects = []
+  const listeners = new Map()
+  let idx = 0
+  let effectIdx = 0
+
+  const jsx = (type, props, key) => ({ type, props: props || {}, key })
+  const win = {
+    addEventListener(type, fn) {
+      const list = listeners.get(type) || []
+      list.push(fn)
+      listeners.set(type, list)
+    },
+    removeEventListener(type, fn) {
+      const list = listeners.get(type) || []
+      listeners.set(type, list.filter(x => x !== fn))
+    },
+    dispatchEvent(ev) {
+      for (const fn of [...(listeners.get(ev.type) || [])]) fn(ev)
+    },
+    confirm: () => true
+  }
+  const host = {
+    async rest(path) {
+      if (path.startsWith('/tree')) return { entries: [{ name: '月港', dir: true, children: [] }], root: '/tmp/ws' }
+      return {}
+    },
+    async request(method) {
+      if (method === 'session.create') return { session_id: 's1', stored_session_id: 'st1' }
+      if (method === 'session.history') return { messages: [] }
+      return {}
+    },
+    onEvent: () => noop,
+    navigate: noop
+  }
+  delete globalThis.__HAKOWIRE_COMIC_EXTENSION__
+  delete globalThis.__HAKOWIRE_PENDING_VIEW__
+
+  const desk = loadDesktop({
+    jsx,
+    jsxs: jsx,
+    host,
+    window: win,
+    document: { addEventListener: noop, removeEventListener: noop, getElementById: () => null, createElement: () => ({ id: '', textContent: '' }), head: { appendChild: noop } },
+    localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+    setTimeout: () => ({}),
+    clearTimeout: noop,
+    useState(init) {
+      const i = idx++
+      if (!(i in slots)) slots[i] = typeof init === 'function' ? init() : init
+      const setState = val => { slots[i] = typeof val === 'function' ? val(slots[i]) : val }
+      return [slots[i], setState]
+    },
+    useRef(init) {
+      const i = idx++
+      return (slots[i] ??= { current: init })
+    },
+    useCallback: fn => fn,
+    useMemo: fn => fn(),
+    useEffect(fn, deps) {
+      const i = effectIdx++
+      const prev = effectDeps[i]
+      const changed = !prev || !deps || deps.length !== prev.length || deps.some((v, k) => !Object.is(v, prev[k]))
+      if (changed) {
+        effectDeps[i] = deps
+        pendingEffects.push({ i, fn })
+      }
+    }
+  })
+
+  const render = () => {
+    idx = 0
+    effectIdx = 0
+    const tree = desk.Workbench()
+    for (const { i, fn } of pendingEffects.splice(0)) {
+      if (cleanups[i]) cleanups[i]()
+      const ret = fn()
+      cleanups[i] = typeof ret === 'function' ? ret : null
+    }
+    return tree
+  }
+  const flush = async () => { for (let k = 0; k < 6; k++) await Promise.resolve() }
+
+  // 1. Without headless extension: pure novel workbench (no view switch)
+  let tree = render()
+  await flush()
+  tree = render()
+  assert.equal(findNodes(tree, n => n.props?.className === 'hw-view-switch').length, 0)
+  assert.equal(tree.props['data-view'], 'write')
+
+  // 2. Mount headless extension -> view switch appears
+  const FakeComicStudio = function FakeComicStudio(props) { return jsx('div', { 'data-testid': 'fake-comic', ...props }) }
+  let styleEnsured = 0
+  globalThis.__HAKOWIRE_COMIC_EXTENSION__ = {
+    id: 'hakowire-comic',
+    version: '1.0.0',
+    ComicStudio: FakeComicStudio,
+    ensureStyle: () => { styleEnsured++ }
+  }
+  win.dispatchEvent({ type: 'hakowire:comic-extension-change', detail: { mounted: true } })
+  tree = render()
+  const sw = findNodes(tree, n => n.props?.className === 'hw-view-switch')
+  assert.equal(sw.length, 1)
+
+  // 3. Click 漫画 tab -> renders FakeComicStudio + bottom chat dock
+  const comicTab = findNodes(sw[0], n => n.type === 'button' && String(n.props?.children).includes('漫画'))
+  assert.equal(comicTab.length, 1)
+  comicTab[0].props.onClick()
+  tree = render()
+  assert.equal(tree.props['data-view'], 'comic')
+  assert.equal(styleEnsured, 1)
+  const mountedComic = findNodes(tree, n => n.type === FakeComicStudio)
+  assert.equal(mountedComic.length, 1)
+  assert.equal(mountedComic[0].props.activeBook, '月港')
+  assert.deepEqual(mountedComic[0].props.books, ['月港'])
+  assert.equal(findNodes(tree, n => String(n.props?.className || '').includes('hw-comic-chat-dock')).length, 1)
+
+  // 4. Unmount headless extension -> gracefully falls back to write view
+  delete globalThis.__HAKOWIRE_COMIC_EXTENSION__
+  win.dispatchEvent({ type: 'hakowire:comic-extension-change', detail: { mounted: false } })
+  tree = render()
+  assert.equal(tree.props['data-view'], 'write')
+  assert.equal(findNodes(tree, n => n.props?.className === 'hw-view-switch').length, 0)
+  assert.equal(findNodes(tree, n => n.type === FakeComicStudio).length, 0)
+})

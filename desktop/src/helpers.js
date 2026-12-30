@@ -169,7 +169,9 @@ function hakowireIcon(name, size = 15) {
     upload: 'M12 16V4 M7 9l5-5 5 5 M4 19h16',
     paperclip: 'M21 11.5l-8.5 8.5a5 5 0 0 1-7-7l9.2-9.2a3.3 3.3 0 0 1 4.6 4.6L10 17.7a1.6 1.6 0 0 1-2.3-2.3L16 7.1',
     sparkles: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z',
-    send: 'M22 2L11 13 M22 2l-7 20-4-9-9-4 20-7Z'
+    send: 'M22 2L11 13 M22 2l-7 20-4-9-9-4 20-7Z',
+    comic: 'M3 3h8v8H3z M13 3h8v8h-8z M3 13h8v8H3z M13 13h8v8h-8z',
+    sliders: 'M4 6h16 M4 12h16 M4 18h16 M9 4v4 M15 10v4 M11 16v4'
   }
   return jsx('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
     stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round',
