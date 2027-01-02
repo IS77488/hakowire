@@ -68,7 +68,8 @@ function Workbench() {
     try { return localStorage.getItem('hakowire.audit.model') || '' } catch (err) { return '' }
   })
   const [auxModels, setAuxModels] = useState([])
-  const [writerModel, setWriterModel] = useState({ provider: '', model: '' })
+  const [writerModel, setWriterModel] = useState({ mode: 'single', provider: '', model: '', polish_provider: '', polish_model: '' })
+  const [writerSlot, setWriterSlot] = useState('draft')
   const [writerOpen, setWriterOpen] = useState(false)
   const [writerQuery, setWriterQuery] = useState('')
   const [writerBusy, setWriterBusy] = useState(false)
@@ -102,7 +103,18 @@ function Workbench() {
       try {
         const data = await api('/writer-model')
         if (alive && data && typeof data === 'object') {
-          setWriterModel({ provider: String(data.provider || ''), model: String(data.model || '') })
+          const provider = String(data.provider || '')
+          const polishProvider = String(data.polish_provider || '')
+          const mode = (data.mode === 'single' || data.mode === 'multi')
+            ? data.mode
+            : ((provider || polishProvider) ? 'multi' : 'single')
+          setWriterModel({
+            mode,
+            provider,
+            model: provider ? String(data.model || '') : '',
+            polish_provider: polishProvider,
+            polish_model: polishProvider ? String(data.polish_model || '') : ''
+          })
         }
       } catch (err) { /* 老后端无此路由时保持默认 */ }
     })()
@@ -119,28 +131,51 @@ function Workbench() {
     return flat
   }, [auxModels])
 
-  const pickWriterModel = useCallback(async (provider, model) => {
+  const pickWriterModel = useCallback(async (patch, closePopover = true) => {
     if (writerBusy) return
     setWriterBusy(true)
+    const next = {
+      mode: patch.mode || writerModel.mode || 'single',
+      provider: patch.provider !== undefined ? patch.provider : writerModel.provider,
+      model: patch.model !== undefined ? patch.model : writerModel.model,
+      polish_provider: patch.polish_provider !== undefined ? patch.polish_provider : writerModel.polish_provider,
+      polish_model: patch.polish_model !== undefined ? patch.polish_model : writerModel.polish_model
+    }
     try {
       const data = await api('/writer-model', {
         method: 'PUT',
-        body: { provider: provider || '', model: model || '' }
+        body: next
       })
       const savedProvider = String(data?.provider || '')
-      const savedModel = String(data?.model || '')
-      setWriterModel({ provider: savedProvider, model: savedModel })
-      setWriterOpen(false)
+      const savedModel = savedProvider ? String(data?.model || '') : ''
+      const savedPolishProvider = String(data?.polish_provider || '')
+      const savedPolishModel = savedPolishProvider ? String(data?.polish_model || '') : ''
+      const savedMode = (data?.mode === 'single' || data?.mode === 'multi') ? data.mode : next.mode
+      setWriterModel({
+        mode: savedMode,
+        provider: savedProvider,
+        model: savedModel,
+        polish_provider: savedPolishProvider,
+        polish_model: savedPolishModel
+      })
+      if (closePopover) setWriterOpen(false)
       setError(null)
-      setNotice(savedProvider
-        ? '写手副模型已切换为：' + savedProvider + (savedModel ? ' / ' + savedModel : '')
-        : '写手副模型已恢复默认（localwriter）')
+      if (savedMode === 'single') {
+        setNotice('已切换为「单模型直出」：由主会话模型直接完成写作、审校与落盘。')
+      } else if (savedPolishProvider) {
+        const dLbl = savedProvider ? (savedModel || savedProvider) : '默认'
+        const pLbl = savedPolishModel || savedPolishProvider
+        setNotice('已切换为「多模型写作」：初稿 ' + dLbl + ' → 精修 ' + pLbl)
+      } else {
+        const dLbl = savedProvider ? (savedProvider + (savedModel ? ' / ' + savedModel : '')) : '默认（localwriter）'
+        setNotice('已切换为「多模型写作」：专职写手 ' + dLbl)
+      }
     } catch (err) {
-      setError('切换写手副模型失败：' + errorMessage(err))
+      setError('切换写作模式失败：' + errorMessage(err))
     } finally {
       setWriterBusy(false)
     }
-  }, [writerBusy])
+  }, [writerBusy, writerModel])
 
   const pickAuditModel = useCallback(value => {
     setAuditModel(value)
@@ -1956,82 +1991,215 @@ function Workbench() {
                     jsx('button', {
                       type: 'button',
                       className: 'ink-model-picker ink-writer-picker',
-                      title: '切换正文写手副模型（hakowire_draft 默认使用）',
-                      'aria-label': '选择写手副模型',
+                      title: '切换写作模式：单模型直出 或 多模型写作（初稿 / 精修）',
+                      'aria-label': '选择写作模式与写手模型',
                       disabled: writerBusy,
                       'aria-expanded': writerOpen,
                       onClick: () => { setModelOpen(false); setSkillOpen(false); setWriterQuery(''); setWriterOpen(open => !open) },
-                      children: (writerModel.provider ? ('写手:' + (writerModel.model || writerModel.provider)) : '写手:默认') + (writerOpen ? ' ▴' : ' ▾')
+                      children: (() => {
+                        const suffix = writerOpen ? ' ▴' : ' ▾'
+                        if (writerModel.mode === 'single') return '模式:单模直出' + suffix
+                        const draftLbl = writerModel.model || writerModel.provider || '默认'
+                        if (writerModel.polish_provider) {
+                          return '双模:' + draftLbl + '→' + (writerModel.polish_model || writerModel.polish_provider) + suffix
+                        }
+                        return '多模:' + draftLbl + suffix
+                      })()
                     }),
                     writerOpen
                       ? jsxs('div', {
                           className: 'ink-model-pop',
                           children: [
-                            jsx('input', {
-                              className: 'ink-model-search',
-                              autoFocus: true,
-                              value: writerQuery,
-                              placeholder: '搜索写手副模型 / 供应商…',
-                              onChange: event => setWriterQuery(event.target.value),
-                              onKeyDown: event => { if (event.key === 'Escape') setWriterOpen(false) }
+                            jsxs('div', {
+                              className: 'ink-writer-tabs',
+                              role: 'tablist',
+                              'aria-label': '写作模式',
+                              children: [
+                                jsx('button', {
+                                  type: 'button',
+                                  role: 'tab',
+                                  'aria-selected': writerModel.mode === 'single',
+                                  className: 'ink-writer-tab',
+                                  'data-on': writerModel.mode === 'single' ? 'true' : undefined,
+                                  onClick: () => void pickWriterModel({ mode: 'single' }, true),
+                                  children: '单模型直出'
+                                }),
+                                jsx('button', {
+                                  type: 'button',
+                                  role: 'tab',
+                                  'aria-selected': writerModel.mode === 'multi',
+                                  className: 'ink-writer-tab',
+                                  'data-on': writerModel.mode === 'multi' ? 'true' : undefined,
+                                  onClick: () => { setWriterSlot('draft'); void pickWriterModel({ mode: 'multi' }, false) },
+                                  children: '多模型写作'
+                                })
+                              ]
                             }),
-                            jsx('div', {
-                              className: 'ink-model-list',
-                              children: (() => {
-                                const q = writerQuery.trim().toLowerCase()
-                                const hits = writerChoices.filter(choice => !q
-                                  || choice.model.toLowerCase().includes(q)
-                                  || choice.provider.toLowerCase().includes(q)
-                                  || choice.providerName.toLowerCase().includes(q))
-                                const rows = [
-                                  jsx('div', {
-                                    className: 'ink-model-row',
-                                    'data-on': !writerModel.provider ? 'true' : undefined,
-                                    children: jsxs('button', {
-                                      type: 'button',
-                                      className: 'ink-model-pick',
-                                      title: '恢复默认专职写手（localwriter）',
-                                      onClick: () => void pickWriterModel('', ''),
+                            writerModel.mode === 'single'
+                              ? jsx('div', {
+                                  className: 'ink-writer-hint',
+                                  children: '由当前主会话模型直接完成细纲、正文起草、审校与落盘，不调用额外写手模型。切换到「多模型写作」可配置初稿写手与可选精修写手。'
+                                })
+                              : jsxs('div', {
+                                  className: 'ink-writer-multi',
+                                  children: [
+                                    jsxs('div', {
+                                      className: 'ink-writer-flow',
                                       children: [
-                                        jsx('span', { children: '默认（localwriter）' }),
-                                        jsx('small', { children: '随 config.yaml' })
+                                        jsxs('div', {
+                                          className: 'ink-writer-flow-row',
+                                          children: [
+                                            jsx('span', { children: '主编（大纲/审核/落盘）' }),
+                                            jsx('strong', { children: modelRoute ? modelRoute.model : '右上角主模型' })
+                                          ]
+                                        }),
+                                        jsxs('div', {
+                                          className: 'ink-writer-flow-row',
+                                          children: [
+                                            jsx('span', { children: '初稿写手' }),
+                                            jsx('strong', { children: writerModel.model || writerModel.provider || '默认 (localwriter)' })
+                                          ]
+                                        }),
+                                        jsxs('div', {
+                                          className: 'ink-writer-flow-row',
+                                          children: [
+                                            jsx('span', { children: '精修写手' }),
+                                            jsx('strong', { children: writerModel.polish_model || writerModel.polish_provider || '不单独指定（同初稿/主编自修）' })
+                                          ]
+                                        })
                                       ]
+                                    }),
+                                    jsxs('div', {
+                                      className: 'ink-writer-subtabs',
+                                      children: [
+                                        jsx('button', {
+                                          type: 'button',
+                                          className: 'ink-writer-tab',
+                                          'data-on': writerSlot === 'draft' ? 'true' : undefined,
+                                          onClick: () => { setWriterSlot('draft'); setWriterQuery('') },
+                                          children: '初稿写手'
+                                        }),
+                                        jsx('button', {
+                                          type: 'button',
+                                          className: 'ink-writer-tab',
+                                          'data-on': writerSlot === 'polish' ? 'true' : undefined,
+                                          onClick: () => { setWriterSlot('polish'); setWriterQuery('') },
+                                          children: '精修写手（可选）'
+                                        })
+                                      ]
+                                    }),
+                                    jsx('input', {
+                                      className: 'ink-model-search',
+                                      autoFocus: true,
+                                      value: writerQuery,
+                                      placeholder: writerSlot === 'polish' ? '搜索精修写手模型 / 供应商…' : '搜索初稿写手模型 / 供应商…',
+                                      onChange: event => setWriterQuery(event.target.value),
+                                      onKeyDown: event => { if (event.key === 'Escape') setWriterOpen(false) }
+                                    }),
+                                    jsx('div', {
+                                      className: 'ink-model-list',
+                                      children: (() => {
+                                        const q = writerQuery.trim().toLowerCase()
+                                        const isPolish = writerSlot === 'polish'
+                                        const curProv = isPolish ? writerModel.polish_provider : writerModel.provider
+                                        const curModel = isPolish ? writerModel.polish_model : writerModel.model
+                                        const matchesQuery = choice => !q
+                                          || choice.model.toLowerCase().includes(q)
+                                          || choice.provider.toLowerCase().includes(q)
+                                          || choice.providerName.toLowerCase().includes(q)
+                                        const isActiveChoice = choice => curProv === choice.provider && curModel === choice.model
+                                        const priorityOf = choice => {
+                                          if (isActiveChoice(choice)) return 0
+                                          if (
+                                            choice.provider === 'localwriter'
+                                            || (writerModel.provider && choice.provider === writerModel.provider)
+                                            || (writerModel.polish_provider && choice.provider === writerModel.polish_provider)
+                                          ) return 1
+                                          return 2
+                                        }
+                                        const hits = writerChoices
+                                          .filter(matchesQuery)
+                                          .map((choice, idx) => ({ choice, idx, rank: priorityOf(choice) }))
+                                          .sort((a, b) => (a.rank - b.rank) || (a.idx - b.idx))
+                                          .map(entry => entry.choice)
+
+                                        const rows = []
+                                        const activeHit = hits.find(isActiveChoice)
+                                        if (activeHit) {
+                                          rows.push(jsx('div', {
+                                            className: 'ink-model-row',
+                                            'data-on': 'true',
+                                            children: jsxs('button', {
+                                              type: 'button',
+                                              className: 'ink-model-pick',
+                                              title: activeHit.providerName + ' / ' + activeHit.model,
+                                              onClick: () => setWriterOpen(false),
+                                              children: [
+                                                jsx('span', { children: '✓ ' + activeHit.model }),
+                                                jsx('small', { children: '当前 · ' + activeHit.providerName })
+                                              ]
+                                            })
+                                          }, '__active__' + activeHit.provider + '|' + activeHit.model))
+                                        }
+                                        rows.push(jsx('div', {
+                                          className: 'ink-model-row',
+                                          'data-on': (isPolish ? !writerModel.polish_provider : !writerModel.provider) ? 'true' : undefined,
+                                          children: jsxs('button', {
+                                            type: 'button',
+                                            className: 'ink-model-pick',
+                                            title: isPolish ? '不单独指定精修写手' : '恢复默认专职写手（localwriter）',
+                                            onClick: () => void pickWriterModel(
+                                              isPolish
+                                                ? { mode: 'multi', polish_provider: '', polish_model: '' }
+                                                : { mode: 'multi', provider: '', model: '' },
+                                              true
+                                            ),
+                                            children: [
+                                              jsx('span', { children: isPolish ? '不单独指定' : '默认（localwriter）' }),
+                                              jsx('small', { children: isPolish ? '同初稿 / 主编自修' : '随 config.yaml' })
+                                            ]
+                                          })
+                                        }, '__default__'))
+
+                                        const restHits = hits.filter(choice => !isActiveChoice(choice))
+                                        if (writerChoices.length === 0) {
+                                          rows.push(jsx('div', {
+                                            className: 'ink-model-empty',
+                                            children: '没有可直连的写手模型（请在 config.yaml 配置 providers）'
+                                          }, '__empty__'))
+                                        } else if (hits.length === 0) {
+                                          rows.push(jsx('div', {
+                                            className: 'ink-model-empty',
+                                            children: '没有匹配的写手模型'
+                                          }, '__nomatch__'))
+                                        } else {
+                                          for (const choice of restHits.slice(0, 200)) {
+                                            const key = choice.provider + '|' + choice.model
+                                            rows.push(jsx('div', {
+                                              className: 'ink-model-row',
+                                              children: jsxs('button', {
+                                                type: 'button',
+                                                className: 'ink-model-pick',
+                                                title: choice.providerName + ' / ' + choice.model,
+                                                onClick: () => void pickWriterModel(
+                                                  isPolish
+                                                    ? { mode: 'multi', polish_provider: choice.provider, polish_model: choice.model }
+                                                    : { mode: 'multi', provider: choice.provider, model: choice.model },
+                                                  true
+                                                ),
+                                                children: [
+                                                  jsx('span', { children: choice.model }),
+                                                  jsx('small', { children: choice.providerName })
+                                                ]
+                                              })
+                                            }, key))
+                                          }
+                                        }
+                                        return rows
+                                      })()
                                     })
-                                  }, '__default__')
-                                ]
-                                if (writerChoices.length === 0) {
-                                  rows.push(jsx('div', {
-                                    className: 'ink-model-empty',
-                                    children: '没有可直连的写手模型（请在 config.yaml 配置 providers）'
-                                  }, '__empty__'))
-                                } else if (hits.length === 0) {
-                                  rows.push(jsx('div', {
-                                    className: 'ink-model-empty',
-                                    children: '没有匹配的写手模型'
-                                  }, '__nomatch__'))
-                                } else {
-                                  for (const choice of hits.slice(0, 200)) {
-                                    const key = choice.provider + '|' + choice.model
-                                    const active = writerModel.provider === choice.provider && writerModel.model === choice.model
-                                    rows.push(jsx('div', {
-                                      className: 'ink-model-row',
-                                      'data-on': active ? 'true' : undefined,
-                                      children: jsxs('button', {
-                                        type: 'button',
-                                        className: 'ink-model-pick',
-                                        title: choice.providerName + ' / ' + choice.model,
-                                        onClick: () => void pickWriterModel(choice.provider, choice.model),
-                                        children: [
-                                          jsx('span', { children: choice.model }),
-                                          jsx('small', { children: choice.providerName })
-                                        ]
-                                      })
-                                    }, key))
-                                  }
-                                }
-                                return rows
-                              })()
-                            })
+                                  ]
+                                })
                           ]
                         })
                       : null

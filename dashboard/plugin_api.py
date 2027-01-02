@@ -25,17 +25,19 @@ router = APIRouter()
 
 
 def _load_state():
-    """hakowire_state.py 在插件根目录；plugin_api 是按文件路径加载的，按路径复用模块实例。"""
+    """hakowire_state.py 在插件根目录；plugin_api 是按文件路径加载的，按路径与 mtime 复用模块实例。"""
     import importlib.util
 
     path = (Path(__file__).resolve().parent.parent / "hakowire_state.py").resolve()
+    mtime_ns = path.stat().st_mtime_ns
     cached = sys.modules.get("hakowire_state")
     if cached is not None:
         cached_file = getattr(cached, "__file__", None)
-        if cached_file and Path(cached_file).resolve() == path:
+        if cached_file and Path(cached_file).resolve() == path and getattr(cached, "_hakowire_mtime_ns", None) == mtime_ns:
             return cached
     spec = importlib.util.spec_from_file_location("hakowire_state", path)
     module = importlib.util.module_from_spec(spec)
+    module._hakowire_mtime_ns = mtime_ns
     sys.modules["hakowire_state"] = module
     spec.loader.exec_module(module)
     return module
@@ -46,17 +48,19 @@ files = state.files
 
 
 def _load_drafter():
-    """按路径加载同级 hakowire_drafter.py。"""
+    """按路径与 mtime 加载同级 hakowire_drafter.py，避免热重载后复用旧模块。"""
     import importlib.util
 
     path = (Path(__file__).resolve().parent.parent / "hakowire_drafter.py").resolve()
+    mtime_ns = path.stat().st_mtime_ns
     cached = sys.modules.get("hakowire_drafter")
     if cached is not None:
         cached_file = getattr(cached, "__file__", None)
-        if cached_file and Path(cached_file).resolve() == path:
+        if cached_file and Path(cached_file).resolve() == path and getattr(cached, "_hakowire_mtime_ns", None) == mtime_ns:
             return cached
     spec = importlib.util.spec_from_file_location("hakowire_drafter", path)
     module = importlib.util.module_from_spec(spec)
+    module._hakowire_mtime_ns = mtime_ns
     sys.modules["hakowire_drafter"] = module
     spec.loader.exec_module(module)
     return module
@@ -510,15 +514,30 @@ def get_writer_model() -> dict:
 
 @router.put("/writer-model")
 def set_writer_model(body: dict = Body(...)) -> dict:
-    """保存正文写手副模型（空 provider 表示恢复默认 localwriter）。"""
+    """保存写作模式（single 单模型直出 / multi 多模型写作）与初稿/精修写手模型。"""
     drafter = _load_drafter()
+    raw_mode = body.get("mode")
+    mode = str(raw_mode or "").strip().lower() if raw_mode is not None else None
+    if mode is not None and mode != "" and mode not in drafter.VALID_WRITER_MODES:
+        raise HTTPException(status_code=400, detail="写作模式仅支持 single（单模型直出）或 multi（多模型写作）")
     provider = str(body.get("provider") or "").strip()
     model = str(body.get("model") or "").strip() if provider else ""
-    if provider:
+    polish_provider = str(body.get("polish_provider") or "").strip()
+    polish_model = str(body.get("polish_model") or "").strip() if polish_provider else ""
+    if provider or polish_provider:
         allowed = {item["id"] for item in _provider_targets()}
-        if provider not in allowed:
-            raise HTTPException(status_code=400, detail="所选写手服务未在当前 Hermes profile 中配置")
-    saved = drafter.save_writer_config(provider, model, _root())
+        if provider and provider not in allowed:
+            raise HTTPException(status_code=400, detail="所选初稿写手服务未在当前 Hermes profile 中配置")
+        if polish_provider and polish_provider not in allowed:
+            raise HTTPException(status_code=400, detail="所选精修写手服务未在当前 Hermes profile 中配置")
+    saved = drafter.save_writer_config(
+        provider,
+        model,
+        _root(),
+        mode=(mode or None),
+        polish_provider=polish_provider,
+        polish_model=polish_model,
+    )
     return {"ok": True, **saved, "default_provider": drafter.DEFAULT_PROVIDER}
 
 

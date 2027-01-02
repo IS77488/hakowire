@@ -19,10 +19,11 @@ from typing import Any
 
 DEFAULT_PROVIDER = "localwriter"
 WRITER_CONFIG_NAME = "_writer-config.json"
+VALID_WRITER_MODES = ("single", "multi")
 DEFAULT_TARGET_CHARS = 2200
 DEFAULT_TEMPERATURE = 0.8
 DEFAULT_MAX_TOKENS = 4096
-DEFAULT_TIMEOUT = 300
+DEFAULT_TIMEOUT = 420
 
 WRITER_SYSTEM_PROMPT = (
     "你是专职中文长篇小说正文写手。你只负责把本章细纲和主编要求写成有追读力、自然流畅的小说正文。\n"
@@ -43,7 +44,8 @@ REVISION_SYSTEM_PROMPT = (
     "硬性输出规则：\n"
     "1. 只输出修订后的完整本章纯正文（首行 `# 第NNN章 标题`），不要输出改动说明、思考过程、字数统计或复盘。\n"
     "2. 逐条落实主编意见，同时保留原稿中有效的冲突、人物口吻与既有事实，绝不违反 `⚠` 硬约束；"
-    "核对时间、表盘、金额、物理地点、人物留/离场状态及人物已知信息边界前后自洽。\n"
+    "严禁擅自新增原稿与细纲之外的暗格、锁抽屉、新人物、新往事或额外道具；"
+    "严格核对人称台词归属（角色不得自喊自己名字）及时间、表盘、金额、物理地点、人物留/离场状态、已知信息边界前后自洽。\n"
     "3. 叙述自然段以 40–120 字为主，禁止连续 4 行及以上一句一段（快节奏短对话除外）；"
     "对话驱动；严禁堆砌高频 AI 腔和旁白哲理总结。"
 )
@@ -211,10 +213,12 @@ def build_draft_messages(
     if rev_text:
         draft_text = str(current_draft or "").strip()
         if not draft_text and chap_no > 0:
-            prose_rel = f"正文/第{chap_no:03d}章.md"
-            draft_text = _read_clipped(book / prose_rel, 6000)
-            if draft_text:
-                context_used.append(prose_rel)
+            for rel_candidate in (f"正文/第{chap_no:03d}章.md", f"草稿/第{chap_no:03d}章.写手初稿.md"):
+                found_draft = _read_clipped(book / rel_candidate, 6000)
+                if found_draft:
+                    draft_text = found_draft
+                    context_used.append(rel_candidate)
+                    break
         elif draft_text:
             context_used.append("参数:current_draft")
         if draft_text:
@@ -279,22 +283,55 @@ def writer_config_path(root: Path | None = None) -> Path:
 
 def load_writer_config(root: Path | None = None) -> dict[str, str]:
     path = writer_config_path(root)
+    default = {"mode": "single", "provider": "", "model": "", "polish_provider": "", "polish_model": ""}
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
-        return {"provider": "", "model": ""}
+        return default
     if not isinstance(data, dict):
-        return {"provider": "", "model": ""}
+        return default
     provider = str(data.get("provider") or "").strip()
     model = str(data.get("model") or "").strip() if provider else ""
-    return {"provider": provider, "model": model}
+    polish_provider = str(data.get("polish_provider") or "").strip()
+    polish_model = str(data.get("polish_model") or "").strip() if polish_provider else ""
+    raw_mode = str(data.get("mode") or "").strip().lower()
+    inferred_mode = "multi" if (provider or polish_provider) else "single"
+    mode = raw_mode if raw_mode in VALID_WRITER_MODES else inferred_mode
+    return {
+        "mode": mode,
+        "provider": provider,
+        "model": model,
+        "polish_provider": polish_provider,
+        "polish_model": polish_model,
+    }
 
 
-def save_writer_config(provider: str, model: str = "", root: Path | None = None) -> dict[str, str]:
+def save_writer_config(
+    provider: str,
+    model: str = "",
+    root: Path | None = None,
+    *,
+    mode: str | None = None,
+    polish_provider: str = "",
+    polish_model: str = "",
+) -> dict[str, str]:
     files = _sibling("hakowire_files")
     clean_provider = str(provider or "").strip()
     clean_model = str(model or "").strip() if clean_provider else ""
-    payload = {"provider": clean_provider, "model": clean_model}
+    clean_polish_provider = str(polish_provider or "").strip()
+    clean_polish_model = str(polish_model or "").strip() if clean_polish_provider else ""
+    raw_mode = str(mode or "").strip().lower() if mode is not None else ""
+    if raw_mode in VALID_WRITER_MODES:
+        clean_mode = raw_mode
+    else:
+        clean_mode = "multi" if (clean_provider or clean_polish_provider) else "single"
+    payload = {
+        "mode": clean_mode,
+        "provider": clean_provider,
+        "model": clean_model,
+        "polish_provider": clean_polish_provider,
+        "polish_model": clean_polish_model,
+    }
     path = writer_config_path(root)
     path.parent.mkdir(parents=True, exist_ok=True)
     files.write_if_changed(path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
@@ -306,10 +343,15 @@ def draft_chapter(book: Path, args: dict[str, Any]) -> dict[str, Any]:
     files = _sibling("hakowire_files")
     raw_provider = str(args.get("provider") or "").strip()
     raw_model = str(args.get("model") or "").strip()
+    revision_notes = str(args.get("revision_notes") or "")
     if not raw_provider and not raw_model:
         saved_cfg = load_writer_config(book.parent.parent)
-        provider_id = saved_cfg["provider"] or DEFAULT_PROVIDER
-        model_override = saved_cfg["model"] if saved_cfg["provider"] else ""
+        if revision_notes.strip() and saved_cfg.get("polish_provider"):
+            provider_id = saved_cfg["polish_provider"]
+            model_override = saved_cfg["polish_model"]
+        else:
+            provider_id = saved_cfg["provider"] or DEFAULT_PROVIDER
+            model_override = saved_cfg["model"] if saved_cfg["provider"] else ""
     else:
         provider_id = raw_provider or DEFAULT_PROVIDER
         model_override = raw_model
@@ -320,7 +362,6 @@ def draft_chapter(book: Path, args: dict[str, Any]) -> dict[str, Any]:
     target_chars = int(args.get("target_chars") or DEFAULT_TARGET_CHARS)
     temperature = float(args.get("temperature") if args.get("temperature") is not None else DEFAULT_TEMPERATURE)
     max_tokens = int(args.get("max_tokens") if args.get("max_tokens") is not None else DEFAULT_MAX_TOKENS)
-    revision_notes = str(args.get("revision_notes") or "")
     current_draft = str(args.get("current_draft") or "")
     save_as_draft = bool(args.get("save_as_draft"))
 

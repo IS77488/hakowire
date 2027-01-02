@@ -161,11 +161,23 @@ def test_writer_config_roundtrip_and_draft_priority(tmp_path, monkeypatch):
     (book / "大纲").mkdir(parents=True)
     (book / "大纲/第001章细纲.md").write_text("开场。\n", encoding="utf-8")
 
-    # Save & load roundtrip
-    assert drafter.load_writer_config(root) == {"provider": "", "model": ""}
+    # Save & load roundtrip (default single-model direct)
+    assert drafter.load_writer_config(root) == {
+        "mode": "single",
+        "provider": "",
+        "model": "",
+        "polish_provider": "",
+        "polish_model": "",
+    }
     saved = drafter.save_writer_config("amd", "Qwen3.8-27B", root)
-    assert saved == {"provider": "amd", "model": "Qwen3.8-27B"}
-    assert drafter.load_writer_config(root) == {"provider": "amd", "model": "Qwen3.8-27B"}
+    assert saved == {
+        "mode": "multi",
+        "provider": "amd",
+        "model": "Qwen3.8-27B",
+        "polish_provider": "",
+        "polish_model": "",
+    }
+    assert drafter.load_writer_config(root) == saved
 
     seen = []
 
@@ -186,8 +198,62 @@ def test_writer_config_roundtrip_and_draft_priority(tmp_path, monkeypatch):
     assert out2["provider"] == "localwriter" and out2["model"] == "gem4b"
     assert seen[-1] == ("localwriter", "gem4b")
 
-    # Empty provider clears model and falls back to default
-    assert drafter.save_writer_config("", "ignored", root) == {"provider": "", "model": ""}
+    # Dual-model routing: polish_provider/polish_model used when revision_notes is set
+    drafter.save_writer_config(
+        "localwriter",
+        "draft-m",
+        root,
+        mode="multi",
+        polish_provider="amd",
+        polish_model="polish-m",
+    )
+    out_init = drafter.draft_chapter(book, {"chapter": 1})
+    assert out_init["provider"] == "localwriter" and out_init["model"] == "draft-m"
+    out_rev = drafter.draft_chapter(book, {"chapter": 1, "revision_notes": "精修文风"})
+    assert out_rev["provider"] == "amd" and out_rev["model"] == "polish-m"
+
+    # Explicit single mode persists cleanly
+    saved_single = drafter.save_writer_config("", "ignored", root, mode="single")
+    assert saved_single == {
+        "mode": "single",
+        "provider": "",
+        "model": "",
+        "polish_provider": "",
+        "polish_model": "",
+    }
     out3 = drafter.draft_chapter(book, {"chapter": 1})
     assert out3["provider"] == "localwriter"
     assert seen[-1] == ("localwriter", "")
+
+
+def test_revision_mode_falls_back_to_draft_when_final_missing(tmp_path):
+    drafter = _load("hakowire_drafter_fallback_test", "hakowire_drafter.py")
+    assert drafter.DEFAULT_TIMEOUT == 420
+    book = tmp_path / "暴雨旧书店"
+    (book / "草稿").mkdir(parents=True)
+    (book / "草稿/第002章.写手初稿.md").write_text("# 第002章 敲门\n\n这是初稿内容。\n", encoding="utf-8")
+
+    msgs, used = drafter.build_draft_messages(book, chapter=2, title="敲门", revision_notes="加强触感细节")
+    assert "严禁擅自新增" in msgs[0]["content"]
+    assert "这是初稿内容。" in msgs[1]["content"]
+    assert "草稿/第002章.写手初稿.md" in used
+    assert "参数:revision_notes" in used
+
+
+def test_load_drafter_reloads_when_cached_module_is_stale(monkeypatch):
+    import sys
+    import types
+
+    spec = importlib.util.spec_from_file_location("hakowire_api_reload_test", PLUGIN_DIR / "dashboard" / "plugin_api.py")
+    api = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(api)
+
+    stale = types.ModuleType("hakowire_drafter")
+    stale.__file__ = str((PLUGIN_DIR / "hakowire_drafter.py").resolve())
+    stale._hakowire_mtime_ns = -1
+    monkeypatch.setitem(sys.modules, "hakowire_drafter", stale)
+
+    reloaded = api._load_drafter()
+    assert reloaded is not stale
+    assert hasattr(reloaded, "VALID_WRITER_MODES")

@@ -98,7 +98,7 @@ DRAFT_TOOL = {
             "temperature": {"type": "number", "description": "Sampling temperature 0.1-1.3 (default 0.8)."},
             "max_tokens": {"type": "integer", "description": "Max output tokens 256-8192 (default 4096)."},
             "revision_notes": {"type": "string", "description": "Chief Editor review notes for a rewrite pass. Omit for initial drafting."},
-            "current_draft": {"type": "string", "description": "Draft text to revise. When revision_notes is set and omitted, auto-loads 正文/第NNN章.md."},
+            "current_draft": {"type": "string", "description": "Draft text to revise. When revision_notes is set and omitted, auto-loads 正文/第NNN章.md (or falls back to 草稿/第NNN章.写手初稿.md)."},
             "save_as_draft": {"type": "boolean", "description": "When true, also save raw writer output under 草稿/ without touching 正文/."},
         },
         "required": ["book"],
@@ -266,34 +266,38 @@ def _search_or_replace(base: Path, action: str, args: dict) -> str:
 
 @cache
 def _state_module():
-    """按文件路径加载，兼容 Hermes 的独立插件加载器，并按路径复用模块实例。"""
+    """按文件路径加载，兼容 Hermes 的独立插件加载器，并按路径与 mtime 复用模块实例。"""
     import importlib.util
 
     path = (Path(__file__).resolve().parent / "hakowire_state.py").resolve()
+    mtime_ns = path.stat().st_mtime_ns
     cached = sys.modules.get("hakowire_state")
     if cached is not None:
         cached_file = getattr(cached, "__file__", None)
-        if cached_file and Path(cached_file).resolve() == path:
+        if cached_file and Path(cached_file).resolve() == path and getattr(cached, "_hakowire_mtime_ns", None) == mtime_ns:
             return cached
     spec = importlib.util.spec_from_file_location("hakowire_state", path)
     module = importlib.util.module_from_spec(spec)
+    module._hakowire_mtime_ns = mtime_ns
     sys.modules["hakowire_state"] = module
     spec.loader.exec_module(module)
     return module
 
 
 def _drafter_module():
-    """按文件路径加载同级 hakowire_drafter.py。"""
+    """按文件路径与 mtime 加载同级 hakowire_drafter.py，避免热重载后复用旧模块。"""
     import importlib.util
 
     path = (Path(__file__).resolve().parent / "hakowire_drafter.py").resolve()
+    mtime_ns = path.stat().st_mtime_ns
     cached = sys.modules.get("hakowire_drafter")
     if cached is not None:
         cached_file = getattr(cached, "__file__", None)
-        if cached_file and Path(cached_file).resolve() == path:
+        if cached_file and Path(cached_file).resolve() == path and getattr(cached, "_hakowire_mtime_ns", None) == mtime_ns:
             return cached
     spec = importlib.util.spec_from_file_location("hakowire_drafter", path)
     module = importlib.util.module_from_spec(spec)
+    module._hakowire_mtime_ns = mtime_ns
     sys.modules["hakowire_drafter"] = module
     spec.loader.exec_module(module)
     return module
@@ -557,9 +561,30 @@ def _pre_llm_call(session_id: str = "", user_message: str = "", task_id: str = "
     parts = [f"[hakowire 写作台] 当前书：{book_name}。用 hakowire_workspace 读写，路径以「{book_name}/」开头。"]
     try:
         wcfg = _drafter_module().load_writer_config(_root())
-        if wcfg.get("provider"):
-            label = f"{wcfg['provider']}/{wcfg['model']}" if wcfg.get("model") else wcfg["provider"]
-            parts.append(f"当前写手副模型：{label}（调用 hakowire_draft 不传 provider/model 即默认使用）")
+        if wcfg.get("mode") == "single":
+            parts.append("当前写作模式：单模型直出（由当前主会话模型直接完成细纲、正文起草、审校与落盘，不调用 hakowire_draft）。")
+        else:
+            draft_label = (
+                f"{wcfg['provider']}/{wcfg['model']}"
+                if (wcfg.get("provider") and wcfg.get("model"))
+                else (wcfg.get("provider") or "默认(localwriter)")
+            )
+            if wcfg.get("polish_provider"):
+                polish_label = (
+                    f"{wcfg['polish_provider']}/{wcfg['polish_model']}"
+                    if wcfg.get("polish_model")
+                    else wcfg["polish_provider"]
+                )
+                parts.append(
+                    f"当前写作模式：多模型流水线（主会话定纲 → 初稿写手：{draft_label} [save_as_draft=True] → "
+                    f"精修写手：{polish_label} [revision_notes 自动回退读草稿并路由精修模] → "
+                    f"主会话审核与集中返工，最多2轮后落盘）。"
+                )
+            else:
+                parts.append(
+                    f"当前写作模式：多模型协作（主会话定纲与审稿，专职写手：{draft_label}，"
+                    f"调用 hakowire_draft 不传 provider/model 即默认使用）。"
+                )
     except Exception:
         logger.debug("hakowire: writer config unavailable", exc_info=True)
     if pending:

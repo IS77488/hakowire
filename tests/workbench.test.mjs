@@ -935,25 +935,39 @@ test('Workbench 右侧对话栏支持手动搜索并切换写手副模型（PUT 
   await flush()
   let tree = render()
 
-  const trigger = findNodes(tree, n => n.type === 'button' && n.props?.['aria-label'] === '选择写手副模型')
+  const trigger = findNodes(tree, n => n.type === 'button' && n.props?.['aria-label'] === '选择写作模式与写手模型')
   assert.equal(trigger.length, 1)
-  assert.ok(String(trigger[0].props.children).includes('写手:默认'))
+  assert.ok(String(trigger[0].props.children).includes('模式:单模直出'))
 
-  // 打开写手下拉，选择 amd / Qwen3.8-27B
+  // 打开模式下拉，切换到「多模型写作」
   trigger[0].props.onClick()
   tree = render()
+  const multiTab = findNodes(tree, n => n.type === 'button' && n.props?.className === 'ink-writer-tab' && n.props?.children === '多模型写作')
+  assert.equal(multiTab.length, 1)
+  multiTab[0].props.onClick()
+  await flush()
+  tree = render()
+
+  // 选择初稿写手 amd / Qwen3.8-27B
   const pickQwen = findNodes(tree, n => n.type === 'button' && n.props?.className === 'ink-model-pick' && n.props?.title === 'AMD / Qwen3.8-27B')
   assert.equal(pickQwen.length, 1)
   pickQwen[0].props.onClick()
   await flush()
 
-  const putCall = restCalls.find(c => c.path.startsWith('/writer-model') && c.method === 'PUT')
-  assert.ok(putCall)
-  assert.deepEqual(putCall.body, { provider: 'amd', model: 'Qwen3.8-27B' })
+  const putCalls = restCalls.filter(c => c.path.startsWith('/writer-model') && c.method === 'PUT')
+  assert.ok(putCalls.length >= 2)
+  const lastPut = putCalls[putCalls.length - 1]
+  assert.deepEqual(lastPut.body, {
+    mode: 'multi',
+    provider: 'amd',
+    model: 'Qwen3.8-27B',
+    polish_provider: '',
+    polish_model: ''
+  })
 
   tree = render()
-  const updatedTrigger = findNodes(tree, n => n.type === 'button' && n.props?.['aria-label'] === '选择写手副模型')[0]
-  assert.ok(String(updatedTrigger.props.children).includes('写手:Qwen3.8-27B'))
+  const updatedTrigger = findNodes(tree, n => n.type === 'button' && n.props?.['aria-label'] === '选择写作模式与写手模型')[0]
+  assert.ok(String(updatedTrigger.props.children).includes('多模:Qwen3.8-27B'))
 
   for (const fn of cleanups) {
     if (fn) fn()

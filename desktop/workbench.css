@@ -539,7 +539,43 @@
 .ink-skill-picker:hover:not(:disabled){
   background: var(--hw-surface-3); border-color: var(--hw-border-strong);
 }
-.ink-writer-picker{ max-width: 146px; }
+.ink-writer-picker{
+  max-width: 196px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ink-writer-multi{
+  display: flex; flex-direction: column; min-height: 0;
+}
+.ink-writer-flow{
+  margin: 6px 8px 0; padding: 6px 8px;
+  border: 1px solid var(--os-border); border-radius: 6px;
+  background: color-mix(in srgb, var(--hw-surface-2, #181c24) 75%, transparent);
+  display: flex; flex-direction: column; gap: 3px;
+}
+.ink-writer-flow-row{
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 11px; line-height: 1.35;
+}
+.ink-writer-flow-row > span{ flex: none; color: var(--os-muted, inherit); }
+.ink-writer-flow-row > strong{
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-weight: 500; color: var(--os-accent);
+}
+.ink-writer-tabs,.ink-writer-subtabs{
+  display: flex; gap: 4px; padding: 8px 8px 0;
+}
+.ink-writer-subtabs{ padding-top: 6px; }
+.ink-writer-tab{
+  flex: 1 1 0; min-height: 26px; padding: 2px 6px;
+  border: 1px solid var(--os-border); border-radius: 6px;
+  background: transparent; color: var(--os-text-muted, inherit);
+  font-size: 11px; cursor: pointer; white-space: nowrap;
+}
+.ink-writer-tab[data-on="true"]{
+  background: var(--os-accent-soft); border-color: var(--os-accent); color: var(--os-accent); font-weight: 600;
+}
+.ink-writer-hint{
+  padding: 10px 10px 12px; font-size: 11.5px; line-height: 1.5; color: var(--os-text-muted, inherit);
+}
 .ink-skill-picker{ max-width: 108px; }
 /* 右栏头部：标题一行，模型/技能换到第二行，避免把书名挤断。 */
 .ink-chat-head{ flex-wrap: wrap; row-gap: 6px; align-content: center; }

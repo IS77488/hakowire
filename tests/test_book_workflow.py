@@ -164,19 +164,31 @@ def test_writer_model_get_put_and_validation(desk, client, monkeypatch):
 
     r0 = client.get("/writer-model")
     assert r0.status_code == 200
+    assert r0.json()["mode"] == "single"
     assert r0.json()["provider"] == "" and r0.json()["default_provider"] == "localwriter"
+
+    r_bad_mode = client.put("/writer-model", json={"mode": "invalid"})
+    assert r_bad_mode.status_code == 400
 
     r_bad = client.put("/writer-model", json={"provider": "unknown", "model": "x"})
     assert r_bad.status_code == 400
 
-    r_set = client.put("/writer-model", json={"provider": "amd", "model": "Qwen3.8-27B"})
-    assert r_set.status_code == 200
-    assert r_set.json()["provider"] == "amd" and r_set.json()["model"] == "Qwen3.8-27B"
-    assert client.get("/writer-model").json()["model"] == "Qwen3.8-27B"
+    r_bad_polish = client.put("/writer-model", json={"mode": "multi", "polish_provider": "unknown", "polish_model": "x"})
+    assert r_bad_polish.status_code == 400
 
-    r_clear = client.put("/writer-model", json={"provider": "", "model": "ignored"})
+    r_set = client.put("/writer-model", json={"mode": "multi", "provider": "amd", "model": "Qwen3.8-27B", "polish_provider": "localwriter", "polish_model": "gem4b"})
+    assert r_set.status_code == 200
+    assert r_set.json()["mode"] == "multi"
+    assert r_set.json()["provider"] == "amd" and r_set.json()["model"] == "Qwen3.8-27B"
+    assert r_set.json()["polish_provider"] == "localwriter" and r_set.json()["polish_model"] == "gem4b"
+    g = client.get("/writer-model").json()
+    assert g["mode"] == "multi" and g["model"] == "Qwen3.8-27B" and g["polish_model"] == "gem4b"
+
+    r_clear = client.put("/writer-model", json={"mode": "single", "provider": "", "model": "ignored", "polish_provider": "", "polish_model": "ignored"})
     assert r_clear.status_code == 200
+    assert r_clear.json()["mode"] == "single"
     assert r_clear.json()["provider"] == "" and r_clear.json()["model"] == ""
+    assert r_clear.json()["polish_provider"] == "" and r_clear.json()["polish_model"] == ""
 
 
 def test_usage_sqlite_uri_escapes_hash_in_hermes_home(tmp_path, desk, client, monkeypatch):
