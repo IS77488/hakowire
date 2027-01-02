@@ -4,7 +4,7 @@
 
 Hakowire 是 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 桌面端的长篇小说写作插件。左侧管理书目、章节与素材，中间编辑 Markdown，右侧与 Hermes 对话。写完一章后，用连续性账本和摘要记录发生了什么，方便下一章接着写。
 
-**1.0.1** · 插件 ID `hakowire` · MIT · [给 Hermes 的使用说明](docs/hermes-guide.md) · [更新记录](CHANGELOG.md)
+**1.0.2** · 插件 ID `hakowire` · MIT · [给 Hermes 的使用说明](docs/hermes-guide.md) · [更新记录](CHANGELOG.md)
 
 > **配套插件**：[Hakowire Comic 漫画分镜工作台](https://github.com/IS77488/hakowire-comic)（无头扩展插件，不占额外侧边栏入口；启用后自动在本写作台顶栏解锁 **「写作 / 漫画」** 切换并在底部复用常驻对话栏，且只读读取小说书目与章节）。
 

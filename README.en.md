@@ -4,7 +4,7 @@
 
 Hakowire is a long-form novel writing plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agent) Desktop. Manage manuscripts, edit Markdown, and chat with Hermes. A continuity ledger and chapter summaries carry the story forward.
 
-**1.0.1** · Plugin ID `hakowire` · MIT · [Hermes guide in Chinese](docs/hermes-guide.md) · [Changelog](CHANGELOG.md)
+**1.0.2** · Plugin ID `hakowire` · MIT · [Hermes guide in Chinese](docs/hermes-guide.md) · [Changelog](CHANGELOG.md)
 
 > **Companion Plugin**: [Hakowire Comic](https://github.com/IS77488/hakowire-comic) (headless extension plugin with no separate sidebar icon; when enabled in the same Hermes Desktop, it unlocks an in-workbench **写作 / 漫画** switcher inside this panel with read-only novel chapter import).
 

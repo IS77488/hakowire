@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 1.0.2 — 2027-01-03
+
+### 新增
+- **写作模式可切换（单模型直出 / 多模型写作）**：`_writer-config.json` 与 `/writer-model` 接口新增 `mode`（`single` / `multi`，默认 `single`）以及可选 `polish_provider` / `polish_model`。
+- **双模自动路由与草稿回退**：修订模式（传入 `revision_notes`）若配置了精修写手则自动路由到精修模型；省略 `current_draft` 且 `正文/` 未落盘时，自动回退读取 `草稿/第NNN章.写手初稿.md`。
+- **写手约束与超时优化**：`DEFAULT_TIMEOUT` 由 `300s` 放宽至 `420s`，加强 `REVISION_SYSTEM_PROMPT` 防擅自扩写与人称台词归属自洽约束；`flow-drafting.md` 新增纯云端直写与可选双模流水线标准 SOP。
+- **桌面端写手选择器升级**：支持一键切换「单模型直出 / 多模型写作」与「初稿写手 / 精修写手（可选）」，新增 3 行流水线分工概览卡片（主编 / 初稿 / 精修），已选模型自动置顶并优先展示 `localwriter`。
+- 顶栏状态胶囊支持联动无头漫画扩展的「单图」模式显示。
+
+### 修复
+- 修复 Hermes 插件宿主热重载 `dashboard/plugin_api.py` 后复用旧 `sys.modules` 缓存的报错（`_load_state` / `_load_drafter` / `_state_module` / `_drafter_module` 增加 `_hakowire_mtime_ns` 失效重加载）。
+- 修复写手模式按钮双行裁切（改为单行省略）与多模型子面板搜索框半宽问题。
+
 ## 0.9.8 — 2026-12-26
 
 ### 修复
