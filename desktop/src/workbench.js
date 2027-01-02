@@ -1401,7 +1401,7 @@ function Workbench() {
             className: 'ink-brandstatus',
             children: isComicView
               ? (comicCtx?.title
-                ? comicCtx.title + ' · ' + (comicCtx.layout === 'grid-2x2' ? '四格' : '条漫') + (comicLinkedBook ? ' · 联动《' + comicLinkedBook + '》' : ' · 独立')
+                ? comicCtx.title + ' · ' + (comicCtx.layout === 'grid-2x2' ? '四格' : (comicCtx.layout === 'single' ? '单图' : '条漫')) + (comicLinkedBook ? ' · 联动《' + comicLinkedBook + '》' : ' · 独立')
                 : '漫画分镜')
               : (!project ? '素材库' : book
                 ? book + (selected ? ' · ' + selected.split('/').pop().replace(/\.md$/, '') : '')
